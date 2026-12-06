@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"time"
+)
+
+// clientSuppliedHeaders are set only by trusted services; a client must never be able to send them.
+var clientSuppliedHeaders = []string{"X-User-ID", "X-User-Role", "X-Internal-Token"}
+
+var upstreamTransport = &http.Transport{
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	MaxIdleConnsPerHost:   32,
+	IdleConnTimeout:       90 * time.Second,
+	ResponseHeaderTimeout: 30 * time.Second,
+}
+
+// newProxy forwards requests to the upstream unchanged, including the Authorization header
+// that every service verifies itself.
+func newProxy(target *url.URL) http.Handler {
+	return &httputil.ReverseProxy{
+		Transport: upstreamTransport,
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.SetXForwarded()
+			for _, header := range clientSuppliedHeaders {
+				pr.Out.Header.Del(header)
+			}
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, context.Canceled) {
+				return // the client went away
+			}
+			slog.Error("upstream request failed", "method", r.Method, "path", r.URL.Path, "upstream", target.Host, "error", err)
+			writeError(w, http.StatusBadGateway, "service is temporarily unavailable")
+		},
+	}
+}
+
+// mount routes a path prefix (exactly and as a subtree) to a proxy.
+func mount(mux *http.ServeMux, proxy http.Handler, prefixes ...string) {
+	for _, prefix := range prefixes {
+		mux.Handle(prefix, proxy)
+		mux.Handle(prefix+"/", proxy)
+	}
+}
+
+func newRouter(cfg *config) *http.ServeMux {
+	auth := newProxy(cfg.auth)
+	catalog := newProxy(cfg.catalog)
+	order := newProxy(cfg.order)
+	payment := newProxy(cfg.payment)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	mount(mux, auth,
+		"/api/v1/auth",
+		"/api/v1/admin/sellers", "/api/v1/admin/users", "/api/v1/admin/stats", "/api/v1/admin/shop")
+	mount(mux, catalog,
+		"/api/v1/catalog", "/api/v1/seller",
+		"/api/v1/admin/categories", "/api/v1/admin/reviews")
+	mount(mux, order, "/api/v1/orders", "/api/v1/analytics")
+	mount(mux, payment, "/api/v1/payments")
+
+	// Everything else, including /api/v1/internal/*, is not exposed.
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
+	})
+	return mux
+}
