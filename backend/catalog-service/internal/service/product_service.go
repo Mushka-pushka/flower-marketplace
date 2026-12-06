@@ -274,23 +274,49 @@ func (s *ProductService) GetPublicProductBySlug(ctx context.Context, slug string
 	return product, nil
 }
 
-// DecreaseStock atomically takes quantities from stock. It is used by the order service.
-func (s *ProductService) DecreaseStock(ctx context.Context, items []models.StockItem) error {
+// ReserveStock atomically takes the quantities from stock and returns the reserved lines
+// with their current prices. It is used by the order service.
+func (s *ProductService) ReserveStock(ctx context.Context, items []models.StockItem) ([]models.ReservedItem, error) {
+	if err := validateStockItems(items); err != nil {
+		return nil, err
+	}
+	reserved, err := s.products.ReserveStock(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Invalidate(ctx)
+	return reserved, nil
+}
+
+// RestoreStock returns reserved quantities to stock after a failed or cancelled order.
+func (s *ProductService) RestoreStock(ctx context.Context, items []models.StockItem) error {
+	if err := validateStockItems(items); err != nil {
+		return err
+	}
+	if err := s.products.RestoreStock(ctx, items); err != nil {
+		return err
+	}
+	s.cache.Invalidate(ctx)
+	return nil
+}
+
+func validateStockItems(items []models.StockItem) error {
 	if len(items) == 0 {
 		return invalidInput("items are required")
 	}
 	if len(items) > maxStockItems {
 		return invalidInput(fmt.Sprintf("at most %d items are allowed", maxStockItems))
 	}
+	seen := make(map[uuid.UUID]struct{}, len(items))
 	for _, item := range items {
 		if item.ProductID == uuid.Nil || item.Quantity <= 0 {
 			return invalidInput("every item needs a product_id and a positive quantity")
 		}
+		if _, duplicate := seen[item.ProductID]; duplicate {
+			return invalidInput("duplicate product_id " + item.ProductID.String())
+		}
+		seen[item.ProductID] = struct{}{}
 	}
-	if err := s.products.DecreaseStock(ctx, items); err != nil {
-		return err
-	}
-	s.cache.Invalidate(ctx)
 	return nil
 }
 

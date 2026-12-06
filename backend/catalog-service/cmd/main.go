@@ -226,7 +226,8 @@ func registerRoutes(mux *http.ServeMux, auth *middleware.Authenticator, h routeH
 	route("DELETE /admin/categories/{id}", admin(h.category.AdminDelete))
 
 	// Service-to-service calls; the gateway must not expose /internal.
-	route("POST /internal/stock/decrease", auth.InternalOnly(h.product.DecreaseStock))
+	route("POST /internal/stock/reserve", auth.InternalOnly(h.product.ReserveStock))
+	route("POST /internal/stock/restore", auth.InternalOnly(h.product.RestoreStock))
 }
 
 // splitPattern splits "METHOD /path" into its parts.

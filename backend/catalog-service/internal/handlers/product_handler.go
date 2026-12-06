@@ -1,10 +1,7 @@
 package handlers
 
 import (
-	"mime/multipart"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -17,9 +14,14 @@ const (
 	maxUploadBytes = 55 << 20 // up to 10 photos of 5 MB plus form fields
 )
 
-// DecreaseStockRequest is the payload of the internal stock decrease call.
-type DecreaseStockRequest struct {
+// StockRequest is the payload of the internal stock calls.
+type StockRequest struct {
 	Items []models.StockItem `json:"items"`
+}
+
+// ReserveStockResponse contains the reserved lines with their current prices.
+type ReserveStockResponse struct {
+	Items []models.ReservedItem `json:"items"`
 }
 
 // ProductHandler serves the product storefront, seller product management and internal stock calls.
@@ -223,95 +225,53 @@ func (h *ProductHandler) SellerDeleteProduct(w http.ResponseWriter, r *http.Requ
 	respondNoContent(w)
 }
 
-// DecreaseStock godoc
-// @Summary      Списание остатков (внутренний)
-// @Description  Атомарно списывает товары со склада; при нехватке любой позиции не меняется ничего. Только для сервисов (заголовок X-Internal-Token).
+// ReserveStock godoc
+// @Summary      Резервирование остатков (внутренний)
+// @Description  Атомарно списывает товары со склада и возвращает цену, магазин и название каждой позиции; при нехватке любой позиции не меняется ничего. Только для сервисов (X-Internal-Token).
 // @Tags         internal
 // @Accept       json
 // @Produce      json
 // @Param        X-Internal-Token header string true "Внутренний токен"
-// @Param        request body DecreaseStockRequest true "Позиции"
-// @Success      204 "No Content"
+// @Param        request body StockRequest true "Позиции"
+// @Success      200 {object} ReserveStockResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
-// @Router       /internal/stock/decrease [post]
-func (h *ProductHandler) DecreaseStock(w http.ResponseWriter, r *http.Request) {
-	var req DecreaseStockRequest
+// @Router       /internal/stock/reserve [post]
+func (h *ProductHandler) ReserveStock(w http.ResponseWriter, r *http.Request) {
+	var req StockRequest
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := h.products.DecreaseStock(r.Context(), req.Items); err != nil {
+	reserved, err := h.products.ReserveStock(r.Context(), req.Items)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, ReserveStockResponse{Items: reserved})
+}
+
+// RestoreStock godoc
+// @Summary      Возврат остатков (внутренний)
+// @Description  Возвращает на склад ранее зарезервированные товары (отмена или сбой заказа). Только для сервисов (X-Internal-Token).
+// @Tags         internal
+// @Accept       json
+// @Param        X-Internal-Token header string true "Внутренний токен"
+// @Param        request body StockRequest true "Позиции"
+// @Success      204 "No Content"
+// @Failure      400 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse
+// @Router       /internal/stock/restore [post]
+func (h *ProductHandler) RestoreStock(w http.ResponseWriter, r *http.Request) {
+	var req StockRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.products.RestoreStock(r.Context(), req.Items); err != nil {
 		writeServiceError(w, r, err)
 		return
 	}
 	respondNoContent(w)
-}
-
-// parseMultipart limits the body size and parses a multipart form.
-func parseMultipart(w http.ResponseWriter, r *http.Request) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
-	if err := r.ParseMultipartForm(maxFormMemory); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid multipart form or upload is too large")
-		return false
-	}
-	return true
-}
-
-// parseProductForm reads the product fields and photos of a multipart request.
-// Malformed numbers are rejected instead of being silently ignored.
-func parseProductForm(w http.ResponseWriter, r *http.Request) (*models.CreateProductRequest, []*multipart.FileHeader, bool) {
-	if !parseMultipart(w, r) {
-		return nil, nil, false
-	}
-	bad := func(message string) (*models.CreateProductRequest, []*multipart.FileHeader, bool) {
-		respondError(w, http.StatusBadRequest, message)
-		return nil, nil, false
-	}
-
-	req := &models.CreateProductRequest{
-		Name:        r.FormValue("name"),
-		Description: r.FormValue("description"),
-		Unit:        r.FormValue("unit"),
-		Packaging:   r.FormValue("packaging"),
-	}
-
-	categoryID, err := uuid.Parse(strings.TrimSpace(r.FormValue("category_id")))
-	if err != nil {
-		return bad("category_id must be a valid UUID")
-	}
-	req.CategoryID = categoryID
-
-	price, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("price")), 64)
-	if err != nil {
-		return bad("price must be a number")
-	}
-	req.Price = price
-
-	if raw := strings.TrimSpace(r.FormValue("old_price")); raw != "" {
-		oldPrice, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
-			return bad("old_price must be a number")
-		}
-		req.OldPrice = &oldPrice
-	}
-	if raw := strings.TrimSpace(r.FormValue("stock")); raw != "" {
-		stock, err := strconv.Atoi(raw)
-		if err != nil {
-			return bad("stock must be an integer")
-		}
-		req.Stock = stock
-	}
-	if raw := strings.TrimSpace(r.FormValue("is_featured")); raw != "" {
-		featured, err := strconv.ParseBool(raw)
-		if err != nil {
-			return bad("is_featured must be true or false")
-		}
-		req.IsFeatured = featured
-	}
-	if raw := r.FormValue("tags"); raw != "" {
-		req.Tags = strings.Split(raw, ",")
-	}
-	return req, r.MultipartForm.File["images"], true
 }

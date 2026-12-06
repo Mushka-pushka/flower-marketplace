@@ -110,3 +110,13 @@ type StockItem struct {
 	ProductID uuid.UUID `json:"product_id" binding:"required" format:"uuid"`
 	Quantity  int       `json:"quantity" binding:"required,min=1" minimum:"1"`
 }
+
+// ReservedItem is a reserved stock line with the data the order service needs to price an order.
+type ReservedItem struct {
+	ProductID uuid.UUID `json:"product_id" format:"uuid"`
+	ShopID    uuid.UUID `json:"shop_id" format:"uuid"`
+	Name      string    `json:"name" example:"Букет из 25 роз"`
+	Packaging string    `json:"packaging,omitempty" example:"Крафт"`
+	Price     float64   `json:"price" example:"2500"`
+	Quantity  int       `json:"quantity" example:"2"`
+}

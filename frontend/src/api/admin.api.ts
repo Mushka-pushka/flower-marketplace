@@ -35,6 +35,27 @@ export interface UsersListResponse {
   offset: number
 }
 
+// Статистика
+export interface AdminStats {
+  total_users: number
+  users_by_role: Record<string, number>
+  total_shops: number
+  verified_shops: number
+  total_orders: number
+  orders_by_status: Record<string, number>
+  total_revenue: number
+  platform_revenue: number
+  total_products: number
+  active_products: number
+  total_categories: number
+}
+
+export interface DailyStat {
+  date: string
+  orders_count: number
+  revenue: number
+}
+
 // УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЯМИ
 export const adminGetUsers = async (params?: {
   search?: string
@@ -44,15 +65,7 @@ export const adminGetUsers = async (params?: {
   offset?: number
 }): Promise<UsersListResponse> => {
   const response = await client.get('/admin/users/list', { params })
-  // Если бэкенд возвращает объект с users, total, limit, offset
   return response.data
-  // Если бэкенд возвращает { users: [], total }, то используйте:
-  // return {
-  //   users: response.data.users || [],
-  //   total: response.data.total || 0,
-  //   limit: params?.limit || 10,
-  //   offset: params?.offset || 0
-  // }
 }
 
 export const adminUpdateUserStatus = async (userId: string, isActive: boolean): Promise<void> => {
@@ -81,7 +94,13 @@ export const getShopInfo = async (): Promise<{ id: string; name: string; is_veri
 }
 
 // СТАТИСТИКА (АДМИН)
-export const adminGetStats = async (params?: { period?: string }): Promise<any> => {
-  const response = await client.get('/admin/stats', { params })
+export const adminGetStats = async (): Promise<AdminStats> => {
+  const response = await client.get('/admin/stats')
+  return response.data
+}
+
+// Дневная статистика для графиков
+export const adminGetDailyStats = async (days: number = 30): Promise<DailyStat[]> => {
+  const response = await client.get('/admin/stats/daily', { params: { days } })
   return response.data
 }

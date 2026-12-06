@@ -3,6 +3,7 @@ package repository
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -146,39 +147,79 @@ func (r *ProductRepository) RecalculateRating(ctx context.Context, productID uui
 	return err
 }
 
-// DecreaseStock atomically takes the given quantities from stock.
-// It returns ErrInsufficientStock or ErrProductNotFound (wrapped with the product ID)
-// and changes nothing if any item cannot be satisfied.
-func (r *ProductRepository) DecreaseStock(ctx context.Context, items []models.StockItem) error {
-	// A stable order prevents deadlocks between concurrent orders.
-	sorted := slices.Clone(items)
-	slices.SortFunc(sorted, func(a, b models.StockItem) int {
-		return bytes.Compare(a.ProductID[:], b.ProductID[:])
-	})
+// ReserveStock atomically takes the quantities from stock of storefront-visible products and returns
+// the reserved lines with their current prices. It returns ErrProductNotFound or ErrInsufficientStock
+// (wrapped with the product ID) and changes nothing if any item cannot be reserved.
+func (r *ProductRepository) ReserveStock(ctx context.Context, items []models.StockItem) ([]models.ReservedItem, error) {
+	reserved := make([]models.ReservedItem, 0, len(items))
 
-	return withTx(ctx, r.db, func(tx pgx.Tx) error {
-		for _, item := range sorted {
-			tag, err := tx.Exec(ctx, `
-				UPDATE products SET stock = stock - $1, updated_at = NOW()
-				WHERE id = $2 AND stock >= $1`, item.Quantity, item.ProductID)
-			if err != nil {
-				return fmt.Errorf("decrease stock: %w", err)
-			}
-			if tag.RowsAffected() > 0 {
+	err := withTx(ctx, r.db, func(tx pgx.Tx) error {
+		for _, item := range sortedStockItems(items) {
+			line := models.ReservedItem{Quantity: item.Quantity}
+			err := tx.QueryRow(ctx, `
+				UPDATE products p
+				SET stock = p.stock - $1, updated_at = NOW()
+				FROM shops s
+				WHERE p.id = $2 AND s.id = p.shop_id
+				  AND p.is_active = true AND s.is_verified = true AND p.stock >= $1
+				RETURNING p.id, p.shop_id, p.name, COALESCE(p.packaging, ''), p.price`,
+				item.Quantity, item.ProductID,
+			).Scan(&line.ProductID, &line.ShopID, &line.Name, &line.Packaging, &line.Price)
+			if err == nil {
+				reserved = append(reserved, line)
 				continue
 			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("reserve stock: %w", err)
+			}
 
-			var exists bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE id = $1)`, item.ProductID).Scan(&exists); err != nil {
+			var visible bool
+			err = tx.QueryRow(ctx, `
+				SELECT EXISTS(SELECT 1 FROM products p JOIN shops s ON s.id = p.shop_id
+				              WHERE p.id = $1 AND p.is_active = true AND s.is_verified = true)`,
+				item.ProductID).Scan(&visible)
+			if err != nil {
 				return fmt.Errorf("check product: %w", err)
 			}
-			if !exists {
+			if !visible {
 				return fmt.Errorf("%w: %s", ErrProductNotFound, item.ProductID)
 			}
 			return fmt.Errorf("%w: %s", ErrInsufficientStock, item.ProductID)
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return reserved, nil
+}
+
+// RestoreStock returns reserved quantities to stock (cancelled or failed orders).
+func (r *ProductRepository) RestoreStock(ctx context.Context, items []models.StockItem) error {
+	return withTx(ctx, r.db, func(tx pgx.Tx) error {
+		for _, item := range sortedStockItems(items) {
+			err := execExpectingRow(ctx, tx, ErrProductNotFound,
+				`UPDATE products SET stock = stock + $1, updated_at = NOW() WHERE id = $2`,
+				item.Quantity, item.ProductID)
+			if errors.Is(err, ErrProductNotFound) {
+				return fmt.Errorf("%w: %s", err, item.ProductID)
+			}
+			if err != nil {
+				return fmt.Errorf("restore stock: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// sortedStockItems returns a copy ordered by product ID. A stable lock order prevents
+// deadlocks between concurrent orders.
+func sortedStockItems(items []models.StockItem) []models.StockItem {
+	sorted := slices.Clone(items)
+	slices.SortFunc(sorted, func(a, b models.StockItem) int {
+		return bytes.Compare(a.ProductID[:], b.ProductID[:])
+	})
+	return sorted
 }
 
 // SearchProducts searches storefront-visible products and returns the page with the total count.

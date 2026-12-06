@@ -6,29 +6,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// Order — заказ
+// Order is a customer order placed in a single shop.
 type Order struct {
-	ID                uuid.UUID  `json:"id" db:"id"`
-	CustomerID        uuid.UUID  `json:"customer_id" db:"customer_id"`
-	ShopID            uuid.UUID  `json:"shop_id" db:"shop_id"`
+	ID                uuid.UUID  `json:"id" db:"id" format:"uuid"`
+	CustomerID        uuid.UUID  `json:"customer_id" db:"customer_id" format:"uuid"`
+	ShopID            uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid"`
 	ShopName          string     `json:"shop_name,omitempty" db:"shop_name"`
-	DeliveryAddressID uuid.UUID  `json:"delivery_address_id" db:"delivery_address_id"`
-	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id"`
-	TotalAmount       float64    `json:"total_amount" db:"total_amount"`
-	Commission        float64    `json:"commission" db:"commission"`
+	DeliveryAddressID uuid.UUID  `json:"delivery_address_id" db:"delivery_address_id" format:"uuid"`
+	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id" example:"3"`
+	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000"`
+	Commission        float64    `json:"commission" db:"commission" example:"500"`
 	DeliveryDate      *time.Time `json:"delivery_date" db:"delivery_date"`
 	DeliveryTime      string     `json:"delivery_time" db:"delivery_time"`
 	Comment           string     `json:"comment" db:"comment"`
-	CurrentStatus     string     `json:"current_status" db:"current_status"`
+	CurrentStatus     string     `json:"current_status" db:"current_status" enums:"pending,paid,confirmed,preparing,packing,delivery,delivered,cancelled"`
 	CreatedAt         time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at"`
 }
 
-// OrderItem — позиция в заказе
+// OrderItem is a line of an order. Price is the price at the time of purchase.
 type OrderItem struct {
-	ID        uuid.UUID `json:"id" db:"id"`
-	OrderID   uuid.UUID `json:"order_id" db:"order_id"`
-	ProductID uuid.UUID `json:"product_id" db:"product_id"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
+	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
+	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
 	Quantity  int       `json:"quantity" db:"quantity"`
 	Price     float64   `json:"price" db:"price"`
 	Total     float64   `json:"total" db:"total"`
@@ -36,100 +36,52 @@ type OrderItem struct {
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
-// CreateOrderRequest — запрос на создание заказа
+// CreateOrderRequest is the payload for placing an order.
+// The customer is the authenticated user and the shop is derived from the ordered products.
 type CreateOrderRequest struct {
-	CustomerID        uuid.UUID `json:"customer_id"`
-	ShopID            uuid.UUID `json:"shop_id"`
-	DeliveryAddressID uuid.UUID `json:"delivery_address_id"`
-	PaymentTypeID     int       `json:"payment_type_id"`
-	Comment           string    `json:"comment"`
+	DeliveryAddressID uuid.UUID          `json:"delivery_address_id" format:"uuid"`
+	PaymentTypeID     int                `json:"payment_type_id" example:"3"`
+	Comment           string             `json:"comment" maxLength:"500"`
 	Items             []OrderItemRequest `json:"items"`
 }
 
-// OrderItemRequest — позиция в заказе (запрос)
+// OrderItemRequest is a requested order line.
 type OrderItemRequest struct {
-	ProductID uuid.UUID `json:"product_id"`
-	Quantity  int       `json:"quantity"`
+	ProductID uuid.UUID `json:"product_id" format:"uuid"`
+	Quantity  int       `json:"quantity" minimum:"1" maximum:"99" example:"2"`
 }
 
-// OrderStatusUpdate — обновление статуса заказа
-type OrderStatusUpdate struct {
-	OrderID   uuid.UUID `json:"order_id"`
-	Status    string    `json:"status"`
-	ChangedBy string    `json:"changed_by"`
-	Comment   string    `json:"comment"`
+// UpdateOrderStatusRequest is the payload for moving an order to its next status.
+type UpdateOrderStatusRequest struct {
+	Status  string `json:"status" enums:"confirmed,preparing,packing,delivery,delivered" example:"confirmed"`
+	Comment string `json:"comment" maxLength:"500"`
 }
 
-// OrderResponse — ответ с заказом
-type OrderResponse struct {
-    Order              Order                `json:"order"`
-    Items              []OrderItemWithName  `json:"items"`
-    Statuses           []StatusHistory      `json:"statuses,omitempty"`
-    CustomerFirstName  string               `json:"customer_first_name,omitempty"`
-    CustomerLastName   string               `json:"customer_last_name,omitempty"`
-    CustomerEmail      string               `json:"customer_email,omitempty"`
-}
-
-// StatusHistory — история статусов
+// StatusHistory is a record of an order status change.
 type StatusHistory struct {
-	ID        uuid.UUID `json:"id" db:"id"`
-	OrderID   uuid.UUID `json:"order_id" db:"order_id"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
+	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
 	Status    string    `json:"status" db:"status"`
 	ChangedBy string    `json:"changed_by" db:"changed_by"`
 	Comment   string    `json:"comment" db:"comment"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
-// UpdateOrderStatusRequest — запрос на обновление статуса заказа
-type UpdateOrderStatusRequest struct {
-	OrderID uuid.UUID `json:"order_id" binding:"required"`
-	Status  string    `json:"status" binding:"required"`
-	Comment string    `json:"comment"`
+// OrderResponse is an order with its lines, status history and customer contacts.
+type OrderResponse struct {
+	Order             Order               `json:"order"`
+	Items             []OrderItemWithName `json:"items"`
+	Statuses          []StatusHistory     `json:"statuses,omitempty"`
+	CustomerFirstName string              `json:"customer_first_name,omitempty"`
+	CustomerLastName  string              `json:"customer_last_name,omitempty"`
+	CustomerEmail     string              `json:"customer_email,omitempty"`
 }
 
-// Courier — курьер
-type Courier struct {
-    ID          uuid.UUID `json:"id" db:"id"`
-    Name        string    `json:"name" db:"name"`
-    Phone       string    `json:"phone" db:"phone"`
-    IsAvailable bool      `json:"is_available" db:"is_available"`
-    CreatedAt   time.Time `json:"created_at" db:"created_at"`
-}
-
-// DeliveryAssignment — назначение курьера на заказ
-type DeliveryAssignment struct {
-    ID          uuid.UUID  `json:"id" db:"id"`
-    OrderID     uuid.UUID  `json:"order_id" db:"order_id"`
-    CourierID   uuid.UUID  `json:"courier_id" db:"courier_id"`
-    AssignedAt  time.Time  `json:"assigned_at" db:"assigned_at"`
-    CompletedAt *time.Time `json:"completed_at,omitempty" db:"completed_at"`
-    Status      string     `json:"status" db:"status"` // assigned, completed, failed
-}
-
-// OrderItemWithStatus — позиция заказа с данными о товаре и статусе
-type OrderItemWithStatus struct {
-	ID           uuid.UUID  `json:"id" db:"id"`
-	OrderID      uuid.UUID  `json:"order_id" db:"order_id"`
-	ProductID    uuid.UUID  `json:"product_id" db:"product_id"`
-	ProductName  string     `json:"product_name" db:"product_name"`
-	ProductPrice float64    `json:"product_price" db:"product_price"`
-	Quantity     int        `json:"quantity" db:"quantity"`
-	Total        float64    `json:"total" db:"total"`
-	OrderStatus  string     `json:"order_status" db:"order_status"`
-	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id"`
-	ShopName     string     `json:"shop_name,omitempty" db:"shop_name"`
-	DeliveryDate *time.Time `json:"delivery_date" db:"delivery_date"`
-	DeliveryTime string     `json:"delivery_time" db:"delivery_time"`
-	Comment      string     `json:"comment" db:"comment"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
-}
-
-// OrderItemWithName — позиция заказа с названием товара
+// OrderItemWithName is an order line with the product name.
 type OrderItemWithName struct {
-	ID          uuid.UUID `json:"id" db:"id"`
-	OrderID     uuid.UUID `json:"order_id" db:"order_id"`
-	ProductID   uuid.UUID `json:"product_id" db:"product_id"`
+	ID          uuid.UUID `json:"id" db:"id" format:"uuid"`
+	OrderID     uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
+	ProductID   uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
 	ProductName string    `json:"product_name" db:"product_name"`
 	Quantity    int       `json:"quantity" db:"quantity"`
 	Price       float64   `json:"price" db:"price"`
@@ -138,11 +90,30 @@ type OrderItemWithName struct {
 	CreatedAt   time.Time `json:"created_at" db:"created_at"`
 }
 
-// OrderWithCustomer — заказ с данными покупателя
+// OrderItemWithStatus is an order line with product data and the status of its order.
+type OrderItemWithStatus struct {
+	ID           uuid.UUID  `json:"id" db:"id" format:"uuid"`
+	OrderID      uuid.UUID  `json:"order_id" db:"order_id" format:"uuid"`
+	ProductID    uuid.UUID  `json:"product_id" db:"product_id" format:"uuid"`
+	ProductName  string     `json:"product_name" db:"product_name"`
+	ProductPrice float64    `json:"product_price" db:"product_price"`
+	Quantity     int        `json:"quantity" db:"quantity"`
+	Total        float64    `json:"total" db:"total"`
+	OrderStatus  string     `json:"order_status" db:"order_status"`
+	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid"`
+	ShopName     string     `json:"shop_name,omitempty" db:"shop_name"`
+	DeliveryDate *time.Time `json:"delivery_date" db:"delivery_date"`
+	DeliveryTime string     `json:"delivery_time" db:"delivery_time"`
+	Comment      string     `json:"comment" db:"comment"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
+}
+
+// OrderWithCustomer is an order with the customer's contacts and ordered product names.
 type OrderWithCustomer struct {
-    Order
-    CustomerFirstName string `json:"customer_first_name"`
-    CustomerLastName  string `json:"customer_last_name"`
-    CustomerEmail     string `json:"customer_email"`
+	Order
+	CustomerFirstName string `json:"customer_first_name"`
+	CustomerLastName  string `json:"customer_last_name"`
+	CustomerEmail     string `json:"customer_email"`
 	ProductNames      string `json:"product_names"`
 }

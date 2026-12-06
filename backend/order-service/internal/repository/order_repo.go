@@ -2,411 +2,334 @@ package repository
 
 import (
 	"context"
-	"errors"
-	"time"
-
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
 )
 
-var (
-	ErrOrderNotFound = errors.New("order not found")
-)
+// maxListRows protects the service from unbounded responses.
+const maxListRows = 500
 
+const orderColumns = `o.id, o.customer_id, o.shop_id, COALESCE(s.name, ''), o.delivery_address_id,
+	o.payment_type_id, o.total_amount, COALESCE(o.commission, 0), o.delivery_date,
+	COALESCE(o.delivery_time, ''), COALESCE(o.comment, ''), o.current_status, o.created_at, o.updated_at`
+
+const orderFrom = ` FROM orders o LEFT JOIN shops s ON s.id = o.shop_id`
+
+// Customer holds the contact data of a customer.
+type Customer struct {
+	FirstName string
+	LastName  string
+	Email     string
+}
+
+// OrderRepository provides access to orders, their lines and status history.
 type OrderRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewOrderRepository creates a new OrderRepository.
 func NewOrderRepository(db *pgxpool.Pool) *OrderRepository {
 	return &OrderRepository{db: db}
 }
 
-// CreateOrder — создание заказа
-func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order) error {
-	query := `
-		INSERT INTO orders (
-			id, customer_id, shop_id, delivery_address_id, payment_type_id,
-			total_amount, commission, delivery_date, delivery_time, comment, current_status,
-			created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-	`
-
-	_, err := r.db.Exec(ctx, query,
-		order.ID,
-		order.CustomerID,
-		order.ShopID,
-		order.DeliveryAddressID,
-		order.PaymentTypeID,
-		order.TotalAmount,
-		order.Commission,
-		order.DeliveryDate,
-		order.DeliveryTime,
-		order.Comment,
-		order.CurrentStatus,
-		order.CreatedAt,
-		order.UpdatedAt,
-	)
-	return err
-}
-
-// CreateOrderItem — создание позиции заказа
-func (r *OrderRepository) CreateOrderItem(ctx context.Context, item *models.OrderItem) error {
-	query := `
-		INSERT INTO order_items (id, order_id, product_id, quantity, price, total, packaging, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`
-
-	_, err := r.db.Exec(ctx, query,
-		item.ID,
-		item.OrderID,
-		item.ProductID,
-		item.Quantity,
-		item.Price,
-		item.Total,
-		item.Packaging,
-		item.CreatedAt,
-	)
-	return err
-}
-
-// AddStatusHistory — добавление записи в историю статусов
-func (r *OrderRepository) AddStatusHistory(ctx context.Context, history *models.StatusHistory) error {
-	query := `
-		INSERT INTO order_status_history (id, order_id, status, changed_by, comment, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-	`
-
-	_, err := r.db.Exec(ctx, query,
-		history.ID,
-		history.OrderID,
-		history.Status,
-		history.ChangedBy,
-		history.Comment,
-		history.CreatedAt,
-	)
-	return err
-}
-
-// GetOrderByID — получение заказа по ID
-func (r *OrderRepository) GetOrderByID(ctx context.Context, id uuid.UUID) (*models.Order, error) {
-	query := `
-		SELECT id, customer_id, shop_id, delivery_address_id, payment_type_id,
-			total_amount, commission, delivery_date, delivery_time, comment, current_status,
-			created_at, updated_at
-		FROM orders
-		WHERE id = $1
-	`
-
-	var order models.Order
-	err := r.db.QueryRow(ctx, query, id).Scan(
-		&order.ID,
-		&order.CustomerID,
-		&order.ShopID,
-		&order.DeliveryAddressID,
-		&order.PaymentTypeID,
-		&order.TotalAmount,
-		&order.Commission,
-		&order.DeliveryDate,
-		&order.DeliveryTime,
-		&order.Comment,
-		&order.CurrentStatus,
-		&order.CreatedAt,
-		&order.UpdatedAt,
-	)
-
+// ValidateCheckout checks that the delivery address belongs to the customer and that the
+// payment type exists and is active.
+func (r *OrderRepository) ValidateCheckout(ctx context.Context, customerID, addressID uuid.UUID, paymentTypeID int) error {
+	var addressOK, paymentOK bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM delivery_addresses WHERE id = $1 AND user_id = $2),
+		       EXISTS(SELECT 1 FROM payment_types WHERE id = $3 AND is_active = true)`,
+		addressID, customerID, paymentTypeID,
+	).Scan(&addressOK, &paymentOK)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrOrderNotFound
-		}
-		return nil, err
+		return fmt.Errorf("validate checkout: %w", err)
 	}
-	return &order, nil
+	if !addressOK {
+		return ErrAddressNotFound
+	}
+	if !paymentOK {
+		return ErrPaymentTypeNotFound
+	}
+	return nil
 }
 
-// GetOrderItemsWithNames — получение позиций заказа с названиями товаров
+// CreateOrder stores an order with its lines and the first status record in one transaction.
+func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, items []models.OrderItem, history *models.StatusHistory) error {
+	return withTx(ctx, r.db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO orders (id, customer_id, shop_id, delivery_address_id, payment_type_id,
+				total_amount, commission, delivery_date, delivery_time, comment, current_status,
+				created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			order.ID, order.CustomerID, order.ShopID, order.DeliveryAddressID, order.PaymentTypeID,
+			order.TotalAmount, order.Commission, order.DeliveryDate, order.DeliveryTime, order.Comment,
+			order.CurrentStatus, order.CreatedAt, order.UpdatedAt,
+		)
+		if err != nil {
+			return fmt.Errorf("insert order: %w", err)
+		}
+
+		for _, item := range items {
+			_, err := tx.Exec(ctx, `
+				INSERT INTO order_items (id, order_id, product_id, quantity, price, total, packaging, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				item.ID, item.OrderID, item.ProductID, item.Quantity, item.Price, item.Total,
+				item.Packaging, item.CreatedAt,
+			)
+			if err != nil {
+				return fmt.Errorf("insert order item: %w", err)
+			}
+		}
+
+		return insertStatusHistory(ctx, tx, history)
+	})
+}
+
+// GetOrderByID returns an order or ErrOrderNotFound.
+func (r *OrderRepository) GetOrderByID(ctx context.Context, id uuid.UUID) (*models.Order, error) {
+	order, err := scanOrder(r.db.QueryRow(ctx, `SELECT `+orderColumns+orderFrom+` WHERE o.id = $1`, id))
+	if err != nil {
+		return nil, mapNoRows(err, ErrOrderNotFound)
+	}
+	return order, nil
+}
+
+// GetOrderItems returns the plain lines of an order.
+func (r *OrderRepository) GetOrderItems(ctx context.Context, orderID uuid.UUID) ([]models.OrderItem, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, order_id, product_id, quantity, price, total, COALESCE(packaging, ''), created_at
+		FROM order_items WHERE order_id = $1`, orderID)
+	if err != nil {
+		return nil, fmt.Errorf("query order items: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]models.OrderItem, 0)
+	for rows.Next() {
+		var it models.OrderItem
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Quantity, &it.Price, &it.Total, &it.Packaging, &it.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan order item: %w", err)
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+// GetOrderItemsWithNames returns the lines of an order with product names.
 func (r *OrderRepository) GetOrderItemsWithNames(ctx context.Context, orderID uuid.UUID) ([]models.OrderItemWithName, error) {
-	query := `
-		SELECT 
-			oi.id, oi.order_id, oi.product_id, 
-			COALESCE(p.name, 'Товар') as product_name,
-			oi.quantity, oi.price, oi.total, oi.packaging, oi.created_at
+	rows, err := r.db.Query(ctx, `
+		SELECT oi.id, oi.order_id, oi.product_id, COALESCE(p.name, 'Товар'), oi.quantity, oi.price,
+		       oi.total, COALESCE(oi.packaging, ''), oi.created_at
 		FROM order_items oi
 		LEFT JOIN products p ON p.id = oi.product_id
 		WHERE oi.order_id = $1
-	`
-
-	rows, err := r.db.Query(ctx, query, orderID)
+		ORDER BY oi.created_at, oi.id`, orderID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query order items: %w", err)
 	}
 	defer rows.Close()
 
-	var items []models.OrderItemWithName
+	items := make([]models.OrderItemWithName, 0)
 	for rows.Next() {
-		var item models.OrderItemWithName
-		err := rows.Scan(
-			&item.ID,
-			&item.OrderID,
-			&item.ProductID,
-			&item.ProductName,
-			&item.Quantity,
-			&item.Price,
-			&item.Total,
-			&item.Packaging,
-			&item.CreatedAt,
-		)
-		if err != nil {
-			return nil, err
+		var it models.OrderItemWithName
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.ProductName, &it.Quantity,
+			&it.Price, &it.Total, &it.Packaging, &it.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan order item: %w", err)
 		}
-		items = append(items, item)
+		items = append(items, it)
 	}
-	return items, nil
+	return items, rows.Err()
 }
 
-// GetStatusHistory — получение истории статусов заказа
+// GetStatusHistory returns the status history of an order, oldest first.
 func (r *OrderRepository) GetStatusHistory(ctx context.Context, orderID uuid.UUID) ([]models.StatusHistory, error) {
-	query := `
-		SELECT id, order_id, status, changed_by, comment, created_at
-		FROM order_status_history
-		WHERE order_id = $1
-		ORDER BY created_at ASC
-	`
-
-	rows, err := r.db.Query(ctx, query, orderID)
+	rows, err := r.db.Query(ctx, `
+		SELECT id, order_id, status, COALESCE(changed_by, ''), COALESCE(comment, ''), created_at
+		FROM order_status_history WHERE order_id = $1 ORDER BY created_at, id`, orderID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query status history: %w", err)
 	}
 	defer rows.Close()
 
-	var history []models.StatusHistory
+	history := make([]models.StatusHistory, 0)
 	for rows.Next() {
 		var h models.StatusHistory
-		err := rows.Scan(
-			&h.ID,
-			&h.OrderID,
-			&h.Status,
-			&h.ChangedBy,
-			&h.Comment,
-			&h.CreatedAt,
-		)
-		if err != nil {
-			return nil, err
+		if err := rows.Scan(&h.ID, &h.OrderID, &h.Status, &h.ChangedBy, &h.Comment, &h.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan status history: %w", err)
 		}
 		history = append(history, h)
 	}
-	return history, nil
+	return history, rows.Err()
 }
 
-// UpdateOrderStatus — обновление статуса заказа
-func (r *OrderRepository) UpdateOrderStatus(ctx context.Context, orderID uuid.UUID, status string) error {
-	query := `UPDATE orders SET current_status = $1, updated_at = $2 WHERE id = $3`
-	_, err := r.db.Exec(ctx, query, status, time.Now(), orderID)
-	return err
+// TransitionStatus moves an order to a new status and records it in the history, atomically.
+// It succeeds only if the current status is one of allowedFrom; otherwise it returns
+// ErrOrderNotFound or ErrStatusConflict.
+func (r *OrderRepository) TransitionStatus(ctx context.Context, orderID uuid.UUID, allowedFrom []string, to, changedBy, comment string) error {
+	return withTx(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE orders SET current_status = $1, updated_at = NOW()
+			WHERE id = $2 AND current_status = ANY($3::text[])`,
+			to, orderID, allowedFrom)
+		if err != nil {
+			return fmt.Errorf("update order status: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM orders WHERE id = $1)`, orderID).Scan(&exists); err != nil {
+				return fmt.Errorf("check order: %w", err)
+			}
+			if !exists {
+				return ErrOrderNotFound
+			}
+			return ErrStatusConflict
+		}
+
+		return insertStatusHistory(ctx, tx, &models.StatusHistory{
+			ID: uuid.New(), OrderID: orderID, Status: to, ChangedBy: changedBy, Comment: comment,
+		})
+	})
 }
 
-// GetOrdersByCustomer — получение заказов покупателя
+// GetOrdersByCustomer returns the customer's orders, newest first.
 func (r *OrderRepository) GetOrdersByCustomer(ctx context.Context, customerID uuid.UUID) ([]models.Order, error) {
-	query := `
-    SELECT 
-        o.id, o.customer_id, o.shop_id, o.delivery_address_id, o.payment_type_id,
-        o.total_amount, o.commission, o.delivery_date, o.delivery_time, o.comment, o.current_status,
-        o.created_at, o.updated_at,
-        s.name as shop_name
-    FROM orders o
-    LEFT JOIN shops s ON s.id = o.shop_id
-    WHERE o.customer_id = $1
-    ORDER BY o.created_at DESC
-`
-
-	rows, err := r.db.Query(ctx, query, customerID)
+	rows, err := r.db.Query(ctx, `SELECT `+orderColumns+orderFrom+
+		` WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT $2`, customerID, maxListRows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query customer orders: %w", err)
 	}
 	defer rows.Close()
 
-	var orders []models.Order
+	orders := make([]models.Order, 0)
 	for rows.Next() {
-		var order models.Order
-		err := rows.Scan(
-			&order.ID,
-			&order.CustomerID,
-			&order.ShopID,
-			&order.DeliveryAddressID,
-			&order.PaymentTypeID,
-			&order.TotalAmount,
-			&order.Commission,
-			&order.DeliveryDate,
-			&order.DeliveryTime,
-			&order.Comment,
-			&order.CurrentStatus,
-			&order.CreatedAt,
-			&order.UpdatedAt,
-			&order.ShopName,
-		)
+		order, err := scanOrder(rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scan order: %w", err)
 		}
-		orders = append(orders, order)
+		orders = append(orders, *order)
 	}
-	return orders, nil
+	return orders, rows.Err()
 }
 
-// GetOrdersByShopID — получает заказы магазина с данными покупателя и названиями товаров
+// GetOrdersByShopID returns the shop's orders with customer contacts and product names, newest first.
 func (r *OrderRepository) GetOrdersByShopID(ctx context.Context, shopID uuid.UUID) ([]models.OrderWithCustomer, error) {
-    query := `
-        SELECT 
-            o.id, o.customer_id, o.shop_id, o.delivery_address_id, o.payment_type_id,
-            o.total_amount, o.commission, o.delivery_date, o.delivery_time, o.comment, o.current_status,
-            o.created_at, o.updated_at,
-            u.first_name as customer_first_name,
-            u.last_name as customer_last_name,
-            u.email as customer_email,
-            COALESCE(
-                (SELECT string_agg(p.name, ', ') 
-                 FROM order_items oi 
-                 JOIN products p ON p.id = oi.product_id 
-                 WHERE oi.order_id = o.id),
-                ''
-            ) as product_names
-        FROM orders o
-        JOIN users u ON u.id = o.customer_id
-        WHERE o.shop_id = $1
-        ORDER BY o.created_at DESC
-    `
+	rows, err := r.db.Query(ctx, `
+		SELECT `+orderColumns+`,
+			COALESCE(u.first_name, ''), COALESCE(u.last_name, ''), u.email,
+			COALESCE((SELECT string_agg(p.name, ', ' ORDER BY p.name)
+			          FROM order_items oi JOIN products p ON p.id = oi.product_id
+			          WHERE oi.order_id = o.id), '')
+		`+orderFrom+` JOIN users u ON u.id = o.customer_id
+		WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, shopID, maxListRows)
+	if err != nil {
+		return nil, fmt.Errorf("query shop orders: %w", err)
+	}
+	defer rows.Close()
 
-    rows, err := r.db.Query(ctx, query, shopID)
-    if err != nil {
-        return nil, err
-    }
-    defer rows.Close()
-
-    var orders []models.OrderWithCustomer
-    for rows.Next() {
-        var order models.OrderWithCustomer
-        err := rows.Scan(
-            &order.ID,
-            &order.CustomerID,
-            &order.ShopID,
-            &order.DeliveryAddressID,
-            &order.PaymentTypeID,
-            &order.TotalAmount,
-            &order.Commission,
-            &order.DeliveryDate,
-            &order.DeliveryTime,
-            &order.Comment,
-            &order.CurrentStatus,
-            &order.CreatedAt,
-            &order.UpdatedAt,
-            &order.CustomerFirstName,
-            &order.CustomerLastName,
-            &order.CustomerEmail,
-            &order.ProductNames, 
-        )
-        if err != nil {
-            return nil, err
-        }
-        orders = append(orders, order)
-    }
-    return orders, nil
+	orders := make([]models.OrderWithCustomer, 0)
+	for rows.Next() {
+		var o models.OrderWithCustomer
+		targets := append(orderTargets(&o.Order), &o.CustomerFirstName, &o.CustomerLastName, &o.CustomerEmail, &o.ProductNames)
+		if err := rows.Scan(targets...); err != nil {
+			return nil, fmt.Errorf("scan shop order: %w", err)
+		}
+		orders = append(orders, o)
+	}
+	return orders, rows.Err()
 }
 
-// GetShopIDBySellerID — возвращает shop_id продавца по его user_id
-func (r *OrderRepository) GetShopIDBySellerID(ctx context.Context, sellerID uuid.UUID) (uuid.UUID, error) {
-	query := `SELECT id FROM shops WHERE seller_id = $1`
-	var shopID uuid.UUID
-	err := r.db.QueryRow(ctx, query, sellerID).Scan(&shopID)
+// GetOrderItemsByCustomer returns all lines of the customer's orders, newest first.
+func (r *OrderRepository) GetOrderItemsByCustomer(ctx context.Context, customerID uuid.UUID) ([]models.OrderItemWithStatus, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT oi.id, oi.order_id, oi.product_id, p.name, oi.price, oi.quantity, oi.total,
+		       o.current_status, o.shop_id, COALESCE(s.name, ''), o.delivery_date,
+		       COALESCE(o.delivery_time, ''), COALESCE(o.comment, ''), o.created_at, o.updated_at
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		JOIN products p ON p.id = oi.product_id
+		LEFT JOIN shops s ON s.id = o.shop_id
+		WHERE o.customer_id = $1
+		ORDER BY o.created_at DESC, oi.id
+		LIMIT $2`, customerID, maxListRows)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, nil // продавец не имеет магазина
+		return nil, fmt.Errorf("query customer order items: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]models.OrderItemWithStatus, 0)
+	for rows.Next() {
+		var it models.OrderItemWithStatus
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.ProductName, &it.ProductPrice,
+			&it.Quantity, &it.Total, &it.OrderStatus, &it.ShopID, &it.ShopName, &it.DeliveryDate,
+			&it.DeliveryTime, &it.Comment, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan order item: %w", err)
 		}
-		return uuid.Nil, err
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+// CanReview tells whether the user has a delivered order containing the product.
+func (r *OrderRepository) CanReview(ctx context.Context, userID, productID uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id = o.id
+			WHERE o.customer_id = $1 AND oi.product_id = $2 AND o.current_status = $3)`,
+		userID, productID, models.StatusDelivered).Scan(&exists)
+	return exists, err
+}
+
+// GetCustomer returns the customer's contact data.
+func (r *OrderRepository) GetCustomer(ctx context.Context, customerID uuid.UUID) (*Customer, error) {
+	var c Customer
+	err := r.db.QueryRow(ctx,
+		`SELECT COALESCE(first_name, ''), COALESCE(last_name, ''), email FROM users WHERE id = $1`,
+		customerID).Scan(&c.FirstName, &c.LastName, &c.Email)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// GetShopIDBySellerID returns the seller's shop or ErrShopNotFound.
+func (r *OrderRepository) GetShopIDBySellerID(ctx context.Context, sellerID uuid.UUID) (uuid.UUID, error) {
+	var shopID uuid.UUID
+	err := r.db.QueryRow(ctx, `SELECT id FROM shops WHERE seller_id = $1`, sellerID).Scan(&shopID)
+	if err != nil {
+		return uuid.Nil, mapNoRows(err, ErrShopNotFound)
 	}
 	return shopID, nil
 }
 
-// CanReview — проверяет, может ли пользователь оставить отзыв на товар
-func (r *OrderRepository) CanReview(ctx context.Context, userID, productID uuid.UUID) (bool, error) {
-	query := `
-		SELECT EXISTS(
-			SELECT 1 FROM orders o
-			JOIN order_items oi ON oi.order_id = o.id
-			WHERE o.customer_id = $1 
-			  AND oi.product_id = $2 
-			  AND o.current_status = 'delivered'
-		)
-	`
-	var exists bool
-	err := r.db.QueryRow(ctx, query, userID, productID).Scan(&exists)
-	return exists, err
+func insertStatusHistory(ctx context.Context, tx pgx.Tx, h *models.StatusHistory) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO order_status_history (id, order_id, status, changed_by, comment, created_at)
+		VALUES ($1, $2, $3, $4, $5, NOW())`,
+		h.ID, h.OrderID, h.Status, h.ChangedBy, h.Comment)
+	if err != nil {
+		return fmt.Errorf("insert status history: %w", err)
+	}
+	return nil
 }
 
-// GetOrderItemsByCustomer — получает все позиции заказов пользователя
-func (r *OrderRepository) GetOrderItemsByCustomer(ctx context.Context, customerID uuid.UUID) ([]models.OrderItemWithStatus, error) {
-	query := `
-		SELECT 
-			oi.id,
-			oi.order_id,
-			oi.product_id,
-			p.name as product_name,
-			p.price as product_price,
-			oi.quantity,
-			oi.total,
-			o.current_status as order_status,
-			o.created_at,
-			o.updated_at,
-			o.shop_id,
-			s.name as shop_name,
-			o.delivery_date,
-			o.delivery_time,
-			o.comment
-		FROM order_items oi
-		JOIN orders o ON o.id = oi.order_id
-		JOIN products p ON p.id = oi.product_id
-		JOIN shops s ON s.id = o.shop_id
-		WHERE o.customer_id = $1
-		ORDER BY o.created_at DESC, oi.id
-	`
+func orderTargets(o *models.Order) []any {
+	return []any{
+		&o.ID, &o.CustomerID, &o.ShopID, &o.ShopName, &o.DeliveryAddressID, &o.PaymentTypeID,
+		&o.TotalAmount, &o.Commission, &o.DeliveryDate, &o.DeliveryTime, &o.Comment,
+		&o.CurrentStatus, &o.CreatedAt, &o.UpdatedAt,
+	}
+}
 
-	rows, err := r.db.Query(ctx, query, customerID)
-	if err != nil {
+func scanOrder(row rowScanner) (*models.Order, error) {
+	var o models.Order
+	if err := row.Scan(orderTargets(&o)...); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var items []models.OrderItemWithStatus
-	for rows.Next() {
-		var item models.OrderItemWithStatus
-		err := rows.Scan(
-			&item.ID,
-			&item.OrderID,
-			&item.ProductID,
-			&item.ProductName,
-			&item.ProductPrice,
-			&item.Quantity,
-			&item.Total,
-			&item.OrderStatus,
-			&item.CreatedAt,
-			&item.UpdatedAt,
-			&item.ShopID,
-			&item.ShopName,
-			&item.DeliveryDate,
-			&item.DeliveryTime,
-			&item.Comment,
-		)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
-}
-
-// GetCustomerByID — получает данные покупателя по ID
-func (r *OrderRepository) GetCustomerByID(ctx context.Context, customerID uuid.UUID) (firstName, lastName, email string, err error) {
-    query := `SELECT first_name, last_name, email FROM users WHERE id = $1`
-    err = r.db.QueryRow(ctx, query, customerID).Scan(&firstName, &lastName, &email)
-    return
+	return &o, nil
 }

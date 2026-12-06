@@ -1,57 +1,118 @@
+// Package config loads and validates the order service configuration from the environment.
 package config
 
 import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 )
 
+const minSecretLength = 32
+
+// Config holds the order service settings.
 type Config struct {
-	Port               string
-	DBHost             string
-	DBPort             string
-	DBUser             string
-	DBPassword         string
-	DBName             string
-	RabbitMQURL        string
-	LogLevel           string
-	CatalogServiceURL  string
-	PlatformCommission float64 // Процент комиссии платформы (0.0 - 1.0)
+	Port string
+
+	DBHost     string
+	DBPort     string
+	DBUser     string
+	DBPassword string
+	DBName     string
+	DBSSLMode  string
+
+	RabbitMQURL string
+
+	// JWTSecret is shared with the auth service and used to verify access tokens.
+	JWTSecret string
+	// InternalAPIToken authenticates this service in calls to other services (X-Internal-Token).
+	InternalAPIToken string
+	// CatalogInternalURL is the base URL of the catalog service's internal API.
+	CatalogInternalURL string
+
+	// PlatformCommission is the platform's share of an order total (0.0 - 1.0).
+	PlatformCommission float64
 }
 
-func Load() *Config {
-	return &Config{
-		Port:               getEnv("PORT", "8083"),
+// Load reads the configuration and fails fast on missing or invalid values.
+func Load() (*Config, error) {
+	commission, err := getEnvFloat("PLATFORM_COMMISSION", 0.10)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := &Config{
+		Port:               getEnv("ORDER_PORT", getEnv("PORT", "8083")),
 		DBHost:             getEnv("DB_HOST", "127.0.0.1"),
 		DBPort:             getEnv("DB_PORT", "5432"),
 		DBUser:             getEnv("DB_USER", "flower_user"),
-		DBPassword:         getEnv("DB_PASSWORD", ""),
+		DBPassword:         os.Getenv("DB_PASSWORD"),
 		DBName:             getEnv("DB_NAME", "flower_marketplace"),
+		DBSSLMode:          getEnv("DB_SSLMODE", "disable"),
 		RabbitMQURL:        getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
-		LogLevel:           getEnv("LOG_LEVEL", "info"),
-		CatalogServiceURL:  getEnv("CATALOG_SERVICE_URL", "http://localhost:8082/api/v1/catalog"),
-		PlatformCommission: getEnvAsFloat("PLATFORM_COMMISSION", 0.10),
+		JWTSecret:          os.Getenv("JWT_SECRET"),
+		InternalAPIToken:   os.Getenv("INTERNAL_API_TOKEN"),
+		CatalogInternalURL: getEnv("CATALOG_INTERNAL_URL", "http://localhost:8082/api/v1/internal"),
+		PlatformCommission: commission,
 	}
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
-func getEnv(key, defaultValue string) string {
+// DatabaseURL returns the PostgreSQL connection string with a properly escaped password.
+func (c *Config) DatabaseURL() string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.DBUser, c.DBPassword),
+		Host:     net.JoinHostPort(c.DBHost, c.DBPort),
+		Path:     "/" + c.DBName,
+		RawQuery: "sslmode=" + url.QueryEscape(c.DBSSLMode),
+	}
+	return u.String()
+}
+
+func (c *Config) validate() error {
+	var errs []error
+	if c.DBPassword == "" {
+		errs = append(errs, errors.New("DB_PASSWORD is required"))
+	}
+	if len(c.JWTSecret) < minSecretLength {
+		errs = append(errs, fmt.Errorf("JWT_SECRET must be at least %d characters", minSecretLength))
+	}
+	if len(c.InternalAPIToken) < minSecretLength {
+		errs = append(errs, fmt.Errorf("INTERNAL_API_TOKEN must be at least %d characters", minSecretLength))
+	}
+	if c.JWTSecret != "" && c.JWTSecret == c.InternalAPIToken {
+		errs = append(errs, errors.New("JWT_SECRET and INTERNAL_API_TOKEN must differ"))
+	}
+	if c.PlatformCommission < 0 || c.PlatformCommission > 1 {
+		errs = append(errs, errors.New("PLATFORM_COMMISSION must be between 0 and 1"))
+	}
+	if u, err := url.ParseRequestURI(c.CatalogInternalURL); err != nil || u.Host == "" {
+		errs = append(errs, errors.New("CATALOG_INTERNAL_URL must be a valid URL"))
+	}
+	return errors.Join(errs...)
+}
+
+func getEnv(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
 	}
-	return defaultValue
+	return fallback
 }
 
-func getEnvAsFloat(key string, defaultValue float64) float64 {
-	if value := os.Getenv(key); value != "" {
-		if val, err := strconv.ParseFloat(value, 64); err == nil {
-			// Ограничиваем значение от 0 до 1
-			if val < 0 {
-				return 0
-			}
-			if val > 1 {
-				return 1
-			}
-			return val
-		}
+func getEnvFloat(key string, fallback float64) (float64, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
 	}
-	return defaultValue
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number: %w", key, err)
+	}
+	return f, nil
 }
