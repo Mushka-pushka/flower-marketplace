@@ -15,6 +15,55 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/analytics/dynamics": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Количество заказов и выручка магазина по дням (без pending и cancelled)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "analytics"
+                ],
+                "summary": "Динамика продаж",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 30,
+                        "description": "За сколько последних дней (1–365)",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.SalesDay"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/analytics/popular": {
             "get": {
                 "security": [
@@ -22,26 +71,19 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает самые продаваемые товары продавца с количеством продаж и выручкой",
+                "description": "Самые продаваемые товары магазина среди доставленных заказов",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "analytics"
                 ],
-                "summary": "Получение популярных товаров",
+                "summary": "Популярные товары",
                 "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID магазина",
-                        "name": "shop_id",
-                        "in": "query",
-                        "required": true
-                    },
                     {
                         "type": "integer",
                         "default": 10,
-                        "description": "Количество товаров",
+                        "description": "Сколько товаров вернуть (1–50)",
                         "name": "limit",
                         "in": "query"
                     }
@@ -56,12 +98,6 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -70,12 +106,6 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -90,34 +120,19 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает общую аналитику по заказам продавца (количество заказов, выручка, средний чек)",
+                "description": "Количество заказов, выручка (без pending и cancelled), доставленные и отменённые заказы, средний чек магазина текущего продавца",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "analytics"
                 ],
-                "summary": "Получение аналитики продавца",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID магазина",
-                        "name": "shop_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Сводка продавца",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/models.SellerAnalytics"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
                     "401": {
@@ -128,12 +143,6 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -148,23 +157,14 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает количество заказов по каждому статусу для магазина",
+                "description": "Количество заказов магазина по каждому статусу",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "analytics"
                 ],
-                "summary": "Получение статистики по статусам",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID магазина",
-                        "name": "shop_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Заказы по статусам",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -173,12 +173,6 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/models.OrderStatsByStatus"
                             }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
                     "401": {
@@ -192,11 +186,36 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Проверка состояния",
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -204,38 +223,31 @@ const docTemplate = `{
         },
         "/orders": {
             "get": {
-                "description": "Возвращает заказ с позициями и историей статусов",
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Возвращает заказы текущего пользователя, новые первыми (не более 500)",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "orders"
                 ],
-                "summary": "Получение заказа по ID",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID заказа",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Мои заказы",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/models.OrderResponse"
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.Order"
+                            }
                         }
                     },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -248,7 +260,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Создаёт заказ с товарами и отправляет событие в RabbitMQ",
+                "description": "Создаёт заказ текущего пользователя. Покупатель и магазин определяются сервером (магазин — по товарам, все товары должны быть из одного магазина), цены берутся из каталога. Остатки резервируются атомарно.",
                 "consumes": [
                     "application/json"
                 ],
@@ -258,7 +270,7 @@ const docTemplate = `{
                 "tags": [
                     "orders"
                 ],
-                "summary": "Создание нового заказа",
+                "summary": "Создание заказа",
                 "parameters": [
                     {
                         "description": "Данные заказа",
@@ -289,8 +301,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "409": {
+                        "description": "Товара нет в наличии или он недоступен",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -305,17 +323,18 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Проверяет, может ли пользователь оставить отзыв на товар",
+                "description": "Возвращает true, если у пользователя есть доставленный заказ с этим товаром",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "orders"
                 ],
-                "summary": "Проверка возможности оставить отзыв",
+                "summary": "Можно ли оставить отзыв",
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
                         "description": "ID товара",
                         "name": "product_id",
                         "in": "query",
@@ -326,10 +345,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "boolean"
-                            }
+                            "$ref": "#/definitions/handlers.CanReviewResponse"
                         }
                     },
                     "400": {
@@ -338,8 +354,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -347,106 +363,33 @@ const docTemplate = `{
                 }
             }
         },
-        "/orders/cancel": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "description": "Покупатель или продавец отменяет заказ (только если он ещё не доставлен)",
-                "tags": [
-                    "orders"
-                ],
-                "summary": "Отмена заказа",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID заказа",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/orders/customer": {
+        "/orders/items": {
             "get": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает все заказы конкретного покупателя (только свои или для admin)",
+                "description": "Возвращает все позиции заказов текущего пользователя со статусом заказа, цена — на момент покупки",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "orders"
                 ],
-                "summary": "Получение заказов покупателя",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID покупателя",
-                        "name": "customer_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Мои позиции заказов",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/models.Order"
+                                "$ref": "#/definitions/models.OrderItemWithStatus"
                             }
                         }
                     },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -461,20 +404,61 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает все заказы конкретного магазина",
+                "description": "Возвращает заказы магазина текущего продавца с контактами покупателя, новые первыми (не более 500)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "seller"
+                ],
+                "summary": "Заказы моего магазина",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.OrderWithCustomer"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/orders/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Возвращает заказ с позициями и историей статусов. Доступен покупателю, продавцу магазина заказа и администратору; для остальных — 404.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "orders"
                 ],
-                "summary": "Получение заказов магазина (для продавца)",
+                "summary": "Получение заказа",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID магазина",
-                        "name": "shop_id",
-                        "in": "query",
+                        "format": "uuid",
+                        "description": "ID заказа",
+                        "name": "id",
+                        "in": "path",
                         "required": true
                     }
                 ],
@@ -482,10 +466,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/models.Order"
-                            }
+                            "$ref": "#/definitions/models.OrderResponse"
                         }
                     },
                     "400": {
@@ -494,8 +475,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -503,14 +490,73 @@ const docTemplate = `{
                 }
             }
         },
-        "/orders/status": {
+        "/orders/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Покупатель может отменить заказ в статусах pending и paid, продавец — до начала приготовления (pending, paid, confirmed), администратор — любой незавершённый. Остатки возвращаются на склад.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "orders"
+                ],
+                "summary": "Отмена заказа",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "ID заказа",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/orders/{id}/status": {
             "put": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Продавец изменяет статус заказа (confirmed, preparing, packing, delivery, delivered, cancelled)",
+                "description": "Переводит заказ магазина продавца в следующий статус по цепочке paid → confirmed → preparing → packing → delivery → delivered",
                 "consumes": [
                     "application/json"
                 ],
@@ -518,10 +564,18 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "orders"
+                    "seller"
                 ],
-                "summary": "Обновление статуса заказа продавцом",
+                "summary": "Смена статуса заказа продавцом",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "ID заказа",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "description": "Новый статус",
                         "name": "request",
@@ -536,14 +590,17 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/handlers.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -554,8 +611,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -565,14 +628,33 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "handlers.CanReviewResponse": {
+            "type": "object",
+            "properties": {
+                "can_review": {
+                    "type": "boolean"
+                }
+            }
+        },
         "handlers.ErrorResponse": {
             "type": "object",
             "properties": {
                 "code": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 404
                 },
                 "error": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "order not found"
+                }
+            }
+        },
+        "handlers.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Заказ отменён"
                 }
             }
         },
@@ -580,19 +662,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "comment": {
-                    "type": "string"
-                },
-                "customer_id": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "delivery_address_id": {
-                    "type": "string"
-                },
-                "delivery_date": {
-                    "type": "string"
-                },
-                "delivery_time": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "items": {
                     "type": "array",
@@ -601,10 +676,8 @@ const docTemplate = `{
                     }
                 },
                 "payment_type_id": {
-                    "type": "integer"
-                },
-                "shop_id": {
-                    "type": "string"
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -615,19 +688,32 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "commission": {
-                    "type": "number"
+                    "type": "number",
+                    "example": 500
                 },
                 "created_at": {
                     "type": "string"
                 },
                 "current_status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "confirmed",
+                        "preparing",
+                        "packing",
+                        "delivery",
+                        "delivered",
+                        "cancelled"
+                    ]
                 },
                 "customer_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "delivery_address_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "delivery_date": {
                     "type": "string"
@@ -636,33 +722,57 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "payment_type_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 3
                 },
                 "shop_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "shop_name": {
                     "type": "string"
                 },
                 "total_amount": {
-                    "type": "number"
+                    "type": "number",
+                    "example": 5000
                 },
                 "updated_at": {
                     "type": "string"
                 }
             }
         },
-        "models.OrderItem": {
+        "models.OrderItemRequest": {
+            "type": "object",
+            "properties": {
+                "product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "quantity": {
+                    "type": "integer",
+                    "maximum": 99,
+                    "minimum": 1,
+                    "example": 2
+                }
+            }
+        },
+        "models.OrderItemWithName": {
             "type": "object",
             "properties": {
                 "created_at": {
                     "type": "string"
                 },
                 "id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "order_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "packaging": {
                     "type": "string"
@@ -671,6 +781,10 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "product_name": {
                     "type": "string"
                 },
                 "quantity": {
@@ -681,24 +795,76 @@ const docTemplate = `{
                 }
             }
         },
-        "models.OrderItemRequest": {
+        "models.OrderItemWithStatus": {
             "type": "object",
             "properties": {
-                "product_id": {
+                "comment": {
                     "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "delivery_date": {
+                    "type": "string"
+                },
+                "delivery_time": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "order_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "order_status": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_price": {
+                    "type": "number"
                 },
                 "quantity": {
                     "type": "integer"
+                },
+                "shop_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "shop_name": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "number"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
         "models.OrderResponse": {
             "type": "object",
             "properties": {
+                "customer_email": {
+                    "type": "string"
+                },
+                "customer_first_name": {
+                    "type": "string"
+                },
+                "customer_last_name": {
+                    "type": "string"
+                },
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/models.OrderItem"
+                        "$ref": "#/definitions/models.OrderItemWithName"
                     }
                 },
                 "order": {
@@ -723,6 +889,82 @@ const docTemplate = `{
                 }
             }
         },
+        "models.OrderWithCustomer": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "commission": {
+                    "type": "number",
+                    "example": 500
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "current_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "confirmed",
+                        "preparing",
+                        "packing",
+                        "delivery",
+                        "delivered",
+                        "cancelled"
+                    ]
+                },
+                "customer_email": {
+                    "type": "string"
+                },
+                "customer_first_name": {
+                    "type": "string"
+                },
+                "customer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "customer_last_name": {
+                    "type": "string"
+                },
+                "delivery_address_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "delivery_date": {
+                    "type": "string"
+                },
+                "delivery_time": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "payment_type_id": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "product_names": {
+                    "type": "string"
+                },
+                "shop_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "shop_name": {
+                    "type": "string"
+                },
+                "total_amount": {
+                    "type": "number",
+                    "example": 5000
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "models.PopularProduct": {
             "type": "object",
             "properties": {
@@ -740,6 +982,20 @@ const docTemplate = `{
                 },
                 "total_sold": {
                     "type": "integer"
+                }
+            }
+        },
+        "models.SalesDay": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "orders_count": {
+                    "type": "integer"
+                },
+                "revenue": {
+                    "type": "number"
                 }
             }
         },
@@ -776,10 +1032,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "order_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "status": {
                     "type": "string"
@@ -788,21 +1046,31 @@ const docTemplate = `{
         },
         "models.UpdateOrderStatusRequest": {
             "type": "object",
-            "required": [
-                "order_id",
-                "status"
-            ],
             "properties": {
                 "comment": {
-                    "type": "string"
-                },
-                "order_id": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "confirmed",
+                        "preparing",
+                        "packing",
+                        "delivery",
+                        "delivered"
+                    ],
+                    "example": "confirmed"
                 }
             }
+        }
+    },
+    "securityDefinitions": {
+        "Bearer": {
+            "description": "Введите: Bearer \u003caccess-token\u003e",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`
@@ -814,7 +1082,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "Flower Marketplace Order Service API",
-	Description:      "Сервис управления заказами, доставкой и статусами",
+	Description:      "Заказы, статусы, отмена и аналитика продавца.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

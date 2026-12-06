@@ -3,71 +3,64 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"log"
-
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/service"
+	"errors"
+	"fmt"
+	"log/slog"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/messaging"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/service"
 )
 
+// NotificationWorker delivers queued email notifications.
 type NotificationWorker struct {
-	notifService *service.NotificationService
-	rabbitCh     *amqp.Channel
+	notifications *service.NotificationService
+	ch            *amqp.Channel
 }
 
-func NewNotificationWorker(notifService *service.NotificationService, rabbitCh *amqp.Channel) *NotificationWorker {
-	return &NotificationWorker{
-		notifService: notifService,
-		rabbitCh:     rabbitCh,
+// NewNotificationWorker creates a NotificationWorker consuming from the given channel.
+func NewNotificationWorker(notifications *service.NotificationService, ch *amqp.Channel) *NotificationWorker {
+	return &NotificationWorker{notifications: notifications, ch: ch}
+}
+
+// Run consumes email notifications until ctx is cancelled or the channel closes.
+func (w *NotificationWorker) Run(ctx context.Context) error {
+	if err := w.ch.Qos(prefetchCount, 0, false); err != nil {
+		return fmt.Errorf("set qos: %w", err)
+	}
+	msgs, err := w.ch.Consume(messaging.QueueEmail, "", false, false, false, false, nil)
+	if err != nil {
+		return fmt.Errorf("consume %s: %w", messaging.QueueEmail, err)
+	}
+	slog.Info("notification worker started", "queue", messaging.QueueEmail)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case msg, ok := <-msgs:
+			if !ok {
+				return errors.New("notification consumer channel closed")
+			}
+			w.handle(ctx, msg)
+		}
 	}
 }
 
-// Start — запуск воркера уведомлений
-func (w *NotificationWorker) Start(ctx context.Context) error {
-	queue, err := w.rabbitCh.QueueDeclare(
-		"notification.email",
-		true,
-		false,
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		return err
+func (w *NotificationWorker) handle(ctx context.Context, msg amqp.Delivery) {
+	var notification models.EmailNotification
+	if err := json.Unmarshal(msg.Body, &notification); err != nil {
+		slog.Warn("drop malformed notification", "error", err)
+		_ = msg.Nack(false, false)
+		return
 	}
-
-	msgs, err := w.rabbitCh.Consume(
-		queue.Name,
-		"",
-		false,
-		false,
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		return err
+	if err := w.notifications.Send(ctx, &notification); err != nil {
+		slog.Error("send notification, will retry", "error", err)
+		sleep(ctx, retryDelay)
+		_ = msg.Nack(false, true)
+		return
 	}
-
-	log.Println("Notification Worker started, waiting for emails...")
-
-	for msg := range msgs {
-		var notification models.EmailNotification
-		if err := json.Unmarshal(msg.Body, &notification); err != nil {
-			log.Printf("Failed to parse notification: %v", err)
-			msg.Ack(false)
-			continue
-		}
-
-		err := w.notifService.SendEmailNotification(ctx, &notification)
-		if err != nil {
-			log.Printf("Failed to send email: %v", err)
-			msg.Nack(false, true)
-		} else {
-			msg.Ack(false)
-		}
-	}
-
-	return nil
+	_ = msg.Ack(false)
 }

@@ -1,573 +1,433 @@
 package service
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log"
-	"net/http"
+	"log/slog"
+	"math"
+	"strings"
 	"time"
-
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/config"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
-	amqp "github.com/rabbitmq/amqp091-go"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/client"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 )
 
+const (
+	roleCustomer = "customer"
+	roleSeller   = "seller"
+	roleAdmin    = "admin"
+
+	maxOrderItems   = 50
+	maxItemQuantity = 99
+	maxCommentRunes = 500
+
+	// sideEffectTimeout bounds stock restoration, event publishing and notifications that
+	// must complete even if the client has already disconnected.
+	sideEffectTimeout = 15 * time.Second
+)
+
+// Actor is the authenticated user performing a request.
+type Actor struct {
+	ID   uuid.UUID
+	Role string
+}
+
+type stockCatalog interface {
+	ReserveStock(ctx context.Context, items []client.StockItem) ([]client.ReservedItem, error)
+	RestoreStock(ctx context.Context, items []client.StockItem) error
+}
+
+type eventPublisher interface {
+	Publish(ctx context.Context, queue string, event any) error
+}
+
+// OrderService implements order placement, access and status management.
 type OrderService struct {
-	orderRepo   *repository.OrderRepository
-	cfg         *config.Config
-	rabbitCh    *amqp.Channel
-	httpClient  *http.Client
-	catalogURL  string
+	orders         *repository.OrderRepository
+	catalog        stockCatalog
+	events         eventPublisher
+	commissionRate float64
 }
 
-// Удаляем константу, так как теперь используем значение из конфига
-// const platformCommissionRate = 0.10
-
-func NewOrderService(
-	orderRepo *repository.OrderRepository,
-	cfg *config.Config,
-	rabbitCh *amqp.Channel,
-) *OrderService {
-	// Получаем URL каталога из конфига или используем значение по умолчанию
-	catalogURL := cfg.CatalogServiceURL
-	if catalogURL == "" {
-		catalogURL = "http://localhost:8082/api/v1/catalog"
-	}
-
-	return &OrderService{
-		orderRepo:  orderRepo,
-		cfg:        cfg,
-		rabbitCh:   rabbitCh,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
-		catalogURL: catalogURL,
-	}
+// NewOrderService creates an OrderService.
+func NewOrderService(orders *repository.OrderRepository, catalog stockCatalog, events eventPublisher, commissionRate float64) *OrderService {
+	return &OrderService{orders: orders, catalog: catalog, events: events, commissionRate: commissionRate}
 }
 
-// GetProductPrice — получает цену товара из Catalog Service
-func (s *OrderService) GetProductPrice(ctx context.Context, productID uuid.UUID) (float64, error) {
-	url := fmt.Sprintf("%s/products/%s", s.catalogURL, productID.String())
-	
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return 0, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get product price: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return 0, fmt.Errorf("catalog service returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	var product struct {
-		Price float64 `json:"price"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&product); err != nil {
-		return 0, fmt.Errorf("failed to decode product response: %w", err)
-	}
-
-	if product.Price <= 0 {
-		return 0, fmt.Errorf("invalid price: %.2f", product.Price)
-	}
-
-	return product.Price, nil
-}
-
-// GetProductStock — получает остаток товара из Catalog Service
-func (s *OrderService) GetProductStock(ctx context.Context, productID uuid.UUID) (int, error) {
-	url := fmt.Sprintf("%s/products/%s", s.catalogURL, productID.String())
-	
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return 0, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get product stock: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return 0, fmt.Errorf("catalog service returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	var product struct {
-		Stock int `json:"stock"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&product); err != nil {
-		return 0, fmt.Errorf("failed to decode product response: %w", err)
-	}
-
-	if product.Stock < 0 {
-		return 0, fmt.Errorf("invalid stock: %d", product.Stock)
-	}
-
-	return product.Stock, nil
-}
-
-// decreaseStock — вызывает Catalog Service для уменьшения stock
-func (s *OrderService) decreaseStock(ctx context.Context, productID uuid.UUID, quantity int) error {
-    url := fmt.Sprintf("%s/products/decrease-stock", s.catalogURL)
-    
-    body := map[string]interface{}{
-        "product_id": productID.String(),
-        "quantity":   quantity,
-    }
-    jsonBody, err := json.Marshal(body)
-    if err != nil {
-        return err
-    }
-
-    req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(jsonBody))
-    if err != nil {
-        return err
-    }
-    req.Header.Set("Content-Type", "application/json")
-
-    resp, err := s.httpClient.Do(req)
-    if err != nil {
-        return err
-    }
-    defer resp.Body.Close()
-
-    if resp.StatusCode != http.StatusOK {
-        bodyBytes, _ := io.ReadAll(resp.Body)
-        return fmt.Errorf("catalog service error: %s", string(bodyBytes))
-    }
-
-    return nil
-}
-
-// CreateOrder — создание заказа с проверкой наличия товаров на складе
+// CreateOrder reserves the products in the catalog and stores an order for the customer.
+// The shop and the prices come from the catalog, never from the client.
 func (s *OrderService) CreateOrder(ctx context.Context, customerID uuid.UUID, req *models.CreateOrderRequest) (*models.Order, error) {
-	if len(req.Items) == 0 {
-		return nil, errors.New("order must have at least one item")
-	}
-
-	var totalAmount float64
-	var orderItems []struct {
-		ProductID uuid.UUID
-		Quantity  int
-		Price     float64
-	}
-
-	// Проверяем наличие товаров на складе и получаем цены
-	for _, item := range req.Items {
-		// Получаем остаток товара
-		stock, err := s.GetProductStock(ctx, item.ProductID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to check stock for product %s: %w", item.ProductID, err)
-		}
-
-		// Проверяем, что запрашиваемое количество есть в наличии
-		if stock < item.Quantity {
-			return nil, fmt.Errorf("not enough stock for product %s. Available: %d, requested: %d",
-				item.ProductID, stock, item.Quantity)
-		}
-
-		// Получаем цену товара
-		price, err := s.GetProductPrice(ctx, item.ProductID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get price for product %s: %w", item.ProductID, err)
-		}
-
-		itemTotal := price * float64(item.Quantity)
-		totalAmount += itemTotal
-
-		orderItems = append(orderItems, struct {
-			ProductID uuid.UUID
-			Quantity  int
-			Price     float64
-		}{
-			ProductID: item.ProductID,
-			Quantity:  item.Quantity,
-			Price:     price,
-		})
-
-		log.Printf("Product %s: stock=%d, price=%.2f, quantity=%d, total=%.2f",
-			item.ProductID, stock, price, item.Quantity, itemTotal)
-	}
-
-	// Используем настраиваемую комиссию из конфига
-	commission := totalAmount * s.cfg.PlatformCommission
-	log.Printf("Platform commission: %.2f%% (%.2f of %.2f)",
-		s.cfg.PlatformCommission*100, commission, totalAmount)
-
-	now := time.Now()
-	order := &models.Order{
-		ID:                uuid.New(),
-		CustomerID:        customerID,
-		ShopID:            req.ShopID,
-		DeliveryAddressID: req.DeliveryAddressID,
-		PaymentTypeID:     req.PaymentTypeID,
-		TotalAmount:       totalAmount,
-		Commission:        commission,
-		Comment:           req.Comment,
-		CurrentStatus:     "pending",
-		CreatedAt:         now,
-		UpdatedAt:         now,
-	}
-
-	err := s.orderRepo.CreateOrder(ctx, order)
+	lines, err := normalizeItems(req.Items)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create order: %w", err)
+		return nil, err
+	}
+	comment := strings.TrimSpace(req.Comment)
+	if utf8.RuneCountInString(comment) > maxCommentRunes {
+		return nil, invalid(fmt.Sprintf("comment must not exceed %d characters", maxCommentRunes))
+	}
+	if req.DeliveryAddressID == uuid.Nil {
+		return nil, invalid("delivery_address_id is required")
+	}
+	if req.PaymentTypeID <= 0 {
+		return nil, invalid("payment_type_id is required")
 	}
 
-	// Создаем позиции заказа с реальными ценами из Catalog Service
-	for _, item := range orderItems {
-		orderItem := &models.OrderItem{
-			ID:        uuid.New(),
-			OrderID:   order.ID,
-			ProductID: item.ProductID,
-			Quantity:  item.Quantity,
-			Price:     item.Price,
-			Total:     item.Price * float64(item.Quantity),
-			CreatedAt: now,
-		}
-		err = s.orderRepo.CreateOrderItem(ctx, orderItem)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create order item: %w", err)
-		}
+	err = s.orders.ValidateCheckout(ctx, customerID, req.DeliveryAddressID, req.PaymentTypeID)
+	switch {
+	case errors.Is(err, repository.ErrAddressNotFound):
+		return nil, invalid("delivery address not found")
+	case errors.Is(err, repository.ErrPaymentTypeNotFound):
+		return nil, invalid("payment type is not available")
+	case err != nil:
+		return nil, err
 	}
 
-	// Уменьшаем stock после создания позиций заказа
-	for _, item := range orderItems {
-		err = s.decreaseStock(ctx, item.ProductID, item.Quantity)
-		if err != nil {
-			log.Printf("Failed to decrease stock for product %s: %v", item.ProductID, err)
-			// Не прерываем создание заказа, но логируем ошибку
-		}
+	stock := make([]client.StockItem, len(lines))
+	for i, l := range lines {
+		stock[i] = client.StockItem{ProductID: l.ProductID, Quantity: l.Quantity}
 	}
 
-	// Добавляем запись в историю статусов
+	reserved, err := s.catalog.ReserveStock(ctx, stock)
+	if err != nil {
+		return nil, mapCatalogError(err)
+	}
+
+	orderID := uuid.New()
+	order, items, err := s.buildOrder(orderID, customerID, req, comment, reserved, len(lines))
+	if err != nil {
+		s.restoreStock(ctx, orderID, stock, "order rejected")
+		return nil, err
+	}
+
 	history := &models.StatusHistory{
-		ID:        uuid.New(),
-		OrderID:   order.ID,
-		Status:    "pending",
-		ChangedBy: "system",
-		Comment:   "Заказ создан",
-		CreatedAt: now,
+		ID: uuid.New(), OrderID: orderID, Status: models.StatusPending, ChangedBy: "system", Comment: "Заказ создан",
 	}
-	err = s.orderRepo.AddStatusHistory(ctx, history)
-	if err != nil {
-		return nil, fmt.Errorf("failed to add status history: %w", err)
+	if err := s.orders.CreateOrder(ctx, order, items, history); err != nil {
+		s.restoreStock(ctx, orderID, stock, "order was not saved")
+		return nil, fmt.Errorf("create order: %w", err)
 	}
 
-	// Публикуем событие создания заказа
-	err = s.publishOrderCreated(ctx, order)
-	if err != nil {
-		// Логируем ошибку, но не прерываем создание заказа
-		log.Printf("Failed to publish order created event: %v", err)
-	}
-
+	s.publishCreated(ctx, order)
+	s.notifyCustomer(ctx, order.CustomerID, order.ID, models.StatusPending, "order_created")
 	return order, nil
 }
 
-func (s *OrderService) publishOrderCreated(ctx context.Context, order *models.Order) error {
-	event := map[string]interface{}{
-		"event":       "order.created",
-		"order_id":    order.ID.String(),
-		"customer_id": order.CustomerID.String(),
-		"total":       order.TotalAmount,
-		"commission":  order.Commission,
-		"status":      order.CurrentStatus,
-		"timestamp":   time.Now().Unix(),
+// buildOrder prices the reserved lines in cents and builds the order with its lines.
+func (s *OrderService) buildOrder(orderID, customerID uuid.UUID, req *models.CreateOrderRequest, comment string,
+	reserved []client.ReservedItem, wantLines int) (*models.Order, []models.OrderItem, error) {
+
+	if len(reserved) != wantLines {
+		return nil, nil, fmt.Errorf("catalog reserved %d lines, want %d", len(reserved), wantLines)
 	}
+	shopID := reserved[0].ShopID
+	now := time.Now()
 
-	body, err := json.Marshal(event)
-	if err != nil {
-		return err
-	}
-
-	err = s.rabbitCh.PublishWithContext(ctx,
-		"",
-		"order.created",
-		false,
-		false,
-		amqp.Publishing{
-			ContentType: "application/json",
-			Body:        body,
-		},
-	)
-	if err != nil {
-		return fmt.Errorf("failed to publish message: %w", err)
-	}
-
-	log.Printf("Event published: order.created for order %s", order.ID)
-	return nil
-}
-
-func (s *OrderService) GetOrderByID(ctx context.Context, id uuid.UUID) (*models.OrderResponse, error) {
-    // Получаем заказ
-    order, err := s.orderRepo.GetOrderByID(ctx, id)
-    if err != nil {
-        return nil, err
-    }
-
-    // Получаем данные покупателя через метод репозитория
-    customerFirstName, customerLastName, customerEmail, err := s.orderRepo.GetCustomerByID(ctx, order.CustomerID)
-    if err != nil {
-        // Если не удалось получить данные покупателя, продолжаем с пустыми значениями
-        customerFirstName = ""
-        customerLastName = ""
-        customerEmail = ""
-    }
-
-    items, err := s.orderRepo.GetOrderItemsWithNames(ctx, id)
-    if err != nil {
-        return nil, err
-    }
-
-    statuses, err := s.orderRepo.GetStatusHistory(ctx, id)
-    if err != nil {
-        return nil, err
-    }
-
-    return &models.OrderResponse{
-        Order:              *order,
-        Items:              items,
-        Statuses:           statuses,
-        CustomerFirstName:  customerFirstName,
-        CustomerLastName:   customerLastName,
-        CustomerEmail:      customerEmail,
-    }, nil
-}
-
-func (s *OrderService) UpdateOrderStatus(ctx context.Context, orderID uuid.UUID, status, changedBy, comment string) error {
-	err := s.orderRepo.UpdateOrderStatus(ctx, orderID, status)
-	if err != nil {
-		return err
-	}
-
-	history := &models.StatusHistory{
-		ID:        uuid.New(),
-		OrderID:   orderID,
-		Status:    status,
-		ChangedBy: changedBy,
-		Comment:   comment,
-		CreatedAt: time.Now(),
-	}
-	err = s.orderRepo.AddStatusHistory(ctx, history)
-	if err != nil {
-		return err
-	}
-
-	go s.publishOrderStatusChanged(orderID, status)
-
-	return nil
-}
-
-func (s *OrderService) GetOrdersByCustomer(ctx context.Context, customerID uuid.UUID) ([]models.Order, error) {
-	return s.orderRepo.GetOrdersByCustomer(ctx, customerID)
-}
-
-func (s *OrderService) CancelOrder(ctx context.Context, orderID uuid.UUID, userID uuid.UUID, role string) error {
-	order, err := s.orderRepo.GetOrderByID(ctx, orderID)
-	if err != nil {
-		return err
-	}
-
-	// Проверка прав: покупатель может отменить только свой заказ
-	if role == "customer" && order.CustomerID != userID {
-		return errors.New("you can only cancel your own orders")
-	}
-
-	// Покупатель может отменить только из pending или paid (до подтверждения продавцом)
-	if role == "customer" {
-		if order.CurrentStatus != "pending" && order.CurrentStatus != "paid" {
-			return errors.New("you can only cancel order before it is confirmed by seller")
+	var totalCents int64
+	items := make([]models.OrderItem, 0, len(reserved))
+	for _, line := range reserved {
+		if line.ShopID != shopID {
+			return nil, nil, invalid("all products in an order must belong to the same shop")
 		}
-	}
-
-	// Продавец может отменить только из pending, paid или confirmed
-	if role == "seller" {
-		if order.CurrentStatus != "pending" && order.CurrentStatus != "paid" && order.CurrentStatus != "confirmed" {
-			return errors.New("you can only cancel order before it is being prepared")
+		priceCents := toCents(line.Price)
+		if priceCents <= 0 {
+			return nil, nil, fmt.Errorf("product %s has an invalid price %v", line.ProductID, line.Price)
 		}
+		lineCents := priceCents * int64(line.Quantity)
+		totalCents += lineCents
+		items = append(items, models.OrderItem{
+			ID: uuid.New(), OrderID: orderID, ProductID: line.ProductID, Quantity: line.Quantity,
+			Price: fromCents(priceCents), Total: fromCents(lineCents), Packaging: line.Packaging, CreatedAt: now,
+		})
 	}
+	commissionCents := int64(math.Round(float64(totalCents) * s.commissionRate))
 
-	// Нельзя отменить доставленный или уже отменённый заказ
-	if order.CurrentStatus == "delivered" {
-		return errors.New("cannot cancel delivered order")
+	order := &models.Order{
+		ID:                orderID,
+		CustomerID:        customerID,
+		ShopID:            shopID,
+		DeliveryAddressID: req.DeliveryAddressID,
+		PaymentTypeID:     req.PaymentTypeID,
+		TotalAmount:       fromCents(totalCents),
+		Commission:        fromCents(commissionCents),
+		Comment:           comment,
+		CurrentStatus:     models.StatusPending,
+		CreatedAt:         now,
+		UpdatedAt:         now,
 	}
-	if order.CurrentStatus == "cancelled" {
-		return errors.New("order already cancelled")
-	}
+	return order, items, nil
+}
 
-	err = s.orderRepo.UpdateOrderStatus(ctx, orderID, "cancelled")
+// GetOrder returns an order with lines, history and customer contacts if the actor may see it.
+func (s *OrderService) GetOrder(ctx context.Context, actor Actor, id uuid.UUID) (*models.OrderResponse, error) {
+	order, err := s.getOrder(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if _, err := s.actingRole(ctx, actor, order); err != nil {
+		return nil, err
 	}
 
-	history := &models.StatusHistory{
-		ID:        uuid.New(),
-		OrderID:   orderID,
-		Status:    "cancelled",
-		ChangedBy: role,
-		Comment:   "Заказ отменён",
-		CreatedAt: time.Now(),
-	}
-	err = s.orderRepo.AddStatusHistory(ctx, history)
+	items, err := s.orders.GetOrderItemsWithNames(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	go s.publishOrderCancelled(orderID)
-
-	return nil
-}
-
-func (s *OrderService) publishOrderCancelled(orderID uuid.UUID) {
-	event := map[string]interface{}{
-		"event":     "order.cancelled",
-		"order_id":  orderID.String(),
-		"timestamp": time.Now().Unix(),
-	}
-
-	body, _ := json.Marshal(event)
-	s.rabbitCh.Publish(
-		"",
-		"order.cancelled",
-		false,
-		false,
-		amqp.Publishing{
-			ContentType: "application/json",
-			Body:        body,
-		},
-	)
-	log.Printf("Event published: order.cancelled for order %s", orderID)
-}
-
-// GetOrdersByShop — получает заказы магазина с данными покупателя
-func (s *OrderService) GetOrdersByShop(ctx context.Context, shopID uuid.UUID) ([]models.OrderWithCustomer, error) {
-    return s.orderRepo.GetOrdersByShopID(ctx, shopID)
-}
-
-func (s *OrderService) UpdateOrderStatusBySeller(ctx context.Context, orderID, shopID uuid.UUID, status, comment string) error {
-	order, err := s.orderRepo.GetOrderByID(ctx, orderID)
+	statuses, err := s.orders.GetStatusHistory(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	if order.ShopID != shopID {
-		return errors.New("you can only update orders from your shop")
+	resp := &models.OrderResponse{Order: *order, Items: items, Statuses: statuses}
+	if customer, err := s.orders.GetCustomer(ctx, order.CustomerID); err == nil {
+		resp.CustomerFirstName = customer.FirstName
+		resp.CustomerLastName = customer.LastName
+		resp.CustomerEmail = customer.Email
+	} else {
+		slog.WarnContext(ctx, "load order customer", "order_id", id, "error", err)
 	}
+	return resp, nil
+}
 
-	// Строгая последовательность статусов
-	statusFlow := map[string]string{
-		"paid":      "confirmed",
-		"confirmed": "preparing",
-		"preparing": "packing",
-		"packing":   "delivery",
-		"delivery":  "delivered",
-	}
+// GetMyOrders returns the user's own orders.
+func (s *OrderService) GetMyOrders(ctx context.Context, userID uuid.UUID) ([]models.Order, error) {
+	return s.orders.GetOrdersByCustomer(ctx, userID)
+}
 
-	// Проверяем, что текущий статус есть в цепочке
-	expectedNext, ok := statusFlow[order.CurrentStatus]
-	if !ok {
-		return errors.New("cannot change status of delivered or cancelled order")
-	}
+// GetMyOrderItems returns all lines of the user's own orders.
+func (s *OrderService) GetMyOrderItems(ctx context.Context, userID uuid.UUID) ([]models.OrderItemWithStatus, error) {
+	return s.orders.GetOrderItemsByCustomer(ctx, userID)
+}
 
-	// Проверяем, что продавец меняет статус строго на следующий
-	if status != expectedNext {
-		return fmt.Errorf("invalid status transition: from %s you can only go to %s", order.CurrentStatus, expectedNext)
-	}
-
-	err = s.orderRepo.UpdateOrderStatus(ctx, orderID, status)
+// GetShopOrders returns the orders of the seller's shop.
+func (s *OrderService) GetShopOrders(ctx context.Context, sellerID uuid.UUID) ([]models.OrderWithCustomer, error) {
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	history := &models.StatusHistory{
-		ID:        uuid.New(),
-		OrderID:   orderID,
-		Status:    status,
-		ChangedBy: "seller",
-		Comment:   comment,
-		CreatedAt: time.Now(),
-	}
-	err = s.orderRepo.AddStatusHistory(ctx, history)
-	if err != nil {
-		return err
-	}
-
-	go s.publishOrderStatusChanged(orderID, status)
-
-	return nil
+	return s.orders.GetOrdersByShopID(ctx, shopID)
 }
 
-func (s *OrderService) publishOrderStatusChanged(orderID uuid.UUID, status string) {
-	event := map[string]interface{}{
-		"event":     "order.status_changed",
-		"order_id":  orderID.String(),
-		"status":    status,
-		"timestamp": time.Now().Unix(),
-	}
-
-	body, _ := json.Marshal(event)
-	s.rabbitCh.Publish(
-		"",
-		"order.status_changed",
-		false,
-		false,
-		amqp.Publishing{
-			ContentType: "application/json",
-			Body:        body,
-		},
-	)
-	log.Printf("Event published: order.status_changed for order %s -> %s", orderID, status)
-}
-
-// AssignCourier — назначает курьера на заказ (ВРЕМЕННО ОТКЛЮЧЕНО)
-func (s *OrderService) AssignCourier(ctx context.Context, orderID uuid.UUID) (*models.Courier, error) {
-	// Временно отключаем, чтобы не мешал
-	return nil, nil
-}
-
-// CompleteDelivery — завершает доставку (ВРЕМЕННО ОТКЛЮЧЕНО)
-func (s *OrderService) CompleteDelivery(ctx context.Context, orderID uuid.UUID) error {
-	// Временно отключаем
-	return nil
-}
-
-// publishDeliveryAssigned — публикация события назначения курьера (ВРЕМЕННО ОТКЛЮЧЕНО)
-func (s *OrderService) publishDeliveryAssigned(orderID uuid.UUID, courier *models.Courier) {
-	// Временно отключаем
-}
-
-// publishDeliveryCompleted — публикация события завершения доставки (ВРЕМЕННО ОТКЛЮЧЕНО)
-func (s *OrderService) publishDeliveryCompleted(orderID uuid.UUID) {
-	// Временно отключаем
-}
-
+// CanReview tells whether the user bought and received the product.
 func (s *OrderService) CanReview(ctx context.Context, userID, productID uuid.UUID) (bool, error) {
-	return s.orderRepo.CanReview(ctx, userID, productID)
+	return s.orders.CanReview(ctx, userID, productID)
 }
 
-// GetShopIDBySellerID — возвращает shop_id продавца по его user_id
-func (s *OrderService) GetShopIDBySellerID(ctx context.Context, sellerID uuid.UUID) (uuid.UUID, error) {
-	return s.orderRepo.GetShopIDBySellerID(ctx, sellerID)
+// CancelOrder cancels an order if the actor may do so in its current status and returns
+// the reserved products to stock.
+func (s *OrderService) CancelOrder(ctx context.Context, actor Actor, orderID uuid.UUID) error {
+	order, err := s.getOrder(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	role, err := s.actingRole(ctx, actor, order)
+	if err != nil {
+		return err
+	}
+
+	comment := map[string]string{
+		roleCustomer: "Заказ отменён покупателем",
+		roleSeller:   "Заказ отменён продавцом",
+		roleAdmin:    "Заказ отменён администратором",
+	}[role]
+
+	err = s.orders.TransitionStatus(ctx, orderID, models.CancellableStatuses(role), models.StatusCancelled, role, comment)
+	switch {
+	case errors.Is(err, repository.ErrOrderNotFound):
+		return notFound("order not found")
+	case errors.Is(err, repository.ErrStatusConflict):
+		return conflict(fmt.Sprintf("an order in status %q cannot be cancelled", order.CurrentStatus))
+	case err != nil:
+		return err
+	}
+
+	// Only the request that won the status transition gets here, so stock is restored once.
+	s.releaseStock(ctx, orderID)
+	s.publishCancelled(ctx, order)
+	s.publishStatus(ctx, orderID, models.StatusCancelled)
+	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusCancelled, "order_status_changed")
+	return nil
 }
 
-// GetOrderItemsByCustomer — получает все позиции заказов пользователя
-func (s *OrderService) GetOrderItemsByCustomer(ctx context.Context, customerID uuid.UUID) ([]models.OrderItemWithStatus, error) {
-	return s.orderRepo.GetOrderItemsByCustomer(ctx, customerID)
+// UpdateStatusBySeller moves an order of the seller's shop to its next status.
+func (s *OrderService) UpdateStatusBySeller(ctx context.Context, sellerID, orderID uuid.UUID, req models.UpdateOrderStatusRequest) error {
+	comment := strings.TrimSpace(req.Comment)
+	if utf8.RuneCountInString(comment) > maxCommentRunes {
+		return invalid(fmt.Sprintf("comment must not exceed %d characters", maxCommentRunes))
+	}
+
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
+	if err != nil {
+		return err
+	}
+	order, err := s.getOrder(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	if order.ShopID != shopID {
+		return notFound("order not found")
+	}
+
+	next, ok := models.NextSellerStatus(order.CurrentStatus)
+	if !ok {
+		if order.CurrentStatus == models.StatusPending {
+			return invalid("order has not been paid yet")
+		}
+		return invalid("cannot change status of delivered or cancelled order")
+	}
+	if req.Status != next {
+		return invalid(fmt.Sprintf("invalid status transition: from %s you can only go to %s", order.CurrentStatus, next))
+	}
+
+	// The update only applies if the status is still the one we validated against.
+	err = s.orders.TransitionStatus(ctx, orderID, []string{order.CurrentStatus}, next, roleSeller, comment)
+	switch {
+	case errors.Is(err, repository.ErrOrderNotFound):
+		return notFound("order not found")
+	case errors.Is(err, repository.ErrStatusConflict):
+		return conflict("order status has changed, reload the order and try again")
+	case err != nil:
+		return err
+	}
+
+	s.publishStatus(ctx, orderID, next)
+	s.notifyCustomer(ctx, order.CustomerID, orderID, next, "order_status_changed")
+	return nil
 }
 
-// GetOrderByIDSimple — получает заказ по ID без дополнительных данных
-func (s *OrderService) GetOrderByIDSimple(ctx context.Context, id uuid.UUID) (*models.Order, error) {
-    return s.orderRepo.GetOrderByID(ctx, id)
+// MarkPaid moves a pending order to "paid"; it is called when the payment service reports success.
+// An error of kind KindNotFound or KindConflict means the event cannot be applied and must not be retried.
+func (s *OrderService) MarkPaid(ctx context.Context, orderID uuid.UUID) error {
+	order, err := s.getOrder(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	err = s.orders.TransitionStatus(ctx, orderID, []string{models.StatusPending}, models.StatusPaid, "system", "Оплата получена")
+	switch {
+	case errors.Is(err, repository.ErrOrderNotFound):
+		return notFound("order not found")
+	case errors.Is(err, repository.ErrStatusConflict):
+		return conflict(fmt.Sprintf("an order in status %q cannot be paid", order.CurrentStatus))
+	case err != nil:
+		return err
+	}
+
+	s.publishStatus(ctx, orderID, models.StatusPaid)
+	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusPaid, "order_status_changed")
+	return nil
 }
+
+func (s *OrderService) getOrder(ctx context.Context, id uuid.UUID) (*models.Order, error) {
+	order, err := s.orders.GetOrderByID(ctx, id)
+	if errors.Is(err, repository.ErrOrderNotFound) {
+		return nil, notFound("order not found")
+	}
+	return order, err
+}
+
+// actingRole returns the capacity in which the actor handles the order: admin, the customer who
+// placed it, or the seller of its shop. Other users get "not found" so order IDs cannot be probed.
+func (s *OrderService) actingRole(ctx context.Context, actor Actor, order *models.Order) (string, error) {
+	if actor.Role == roleAdmin {
+		return roleAdmin, nil
+	}
+	if order.CustomerID == actor.ID {
+		return roleCustomer, nil
+	}
+	if actor.Role == roleSeller {
+		shopID, err := s.orders.GetShopIDBySellerID(ctx, actor.ID)
+		switch {
+		case err == nil && shopID == order.ShopID:
+			return roleSeller, nil
+		case err != nil && !errors.Is(err, repository.ErrShopNotFound):
+			return "", err
+		}
+	}
+	return "", notFound("order not found")
+}
+
+// releaseStock returns the products of an order to stock.
+func (s *OrderService) releaseStock(ctx context.Context, orderID uuid.UUID) {
+	items, err := s.orders.GetOrderItems(ctx, orderID)
+	if err != nil {
+		slog.ErrorContext(ctx, "load order items to restore stock", "order_id", orderID, "error", err)
+		return
+	}
+	stock := make([]client.StockItem, len(items))
+	for i, it := range items {
+		stock[i] = client.StockItem{ProductID: it.ProductID, Quantity: it.Quantity}
+	}
+	s.restoreStock(ctx, orderID, stock, "order cancelled")
+}
+
+// restoreStock returns reserved items to stock. It keeps going after the request context is
+// cancelled and only logs a failure, because there is nobody left to report it to.
+func (s *OrderService) restoreStock(ctx context.Context, orderID uuid.UUID, items []client.StockItem, reason string) {
+	ctx, cancel := sideEffectContext(ctx)
+	defer cancel()
+	if err := s.catalog.RestoreStock(ctx, items); err != nil {
+		slog.ErrorContext(ctx, "STOCK NOT RESTORED, fix manually",
+			"order_id", orderID, "reason", reason, "items", items, "error", err)
+	}
+}
+
+// normalizeItems validates the requested lines and merges duplicate products.
+func normalizeItems(items []models.OrderItemRequest) ([]models.OrderItemRequest, error) {
+	if len(items) == 0 {
+		return nil, invalid("order must have at least one item")
+	}
+	index := make(map[uuid.UUID]int, len(items))
+	merged := make([]models.OrderItemRequest, 0, len(items))
+	for _, it := range items {
+		if it.ProductID == uuid.Nil {
+			return nil, invalid("product_id is required for every item")
+		}
+		if it.Quantity < 1 || it.Quantity > maxItemQuantity {
+			return nil, invalid(fmt.Sprintf("quantity must be between 1 and %d", maxItemQuantity))
+		}
+		if i, ok := index[it.ProductID]; ok {
+			merged[i].Quantity += it.Quantity
+			continue
+		}
+		index[it.ProductID] = len(merged)
+		merged = append(merged, it)
+	}
+	if len(merged) > maxOrderItems {
+		return nil, invalid(fmt.Sprintf("an order may contain at most %d different products", maxOrderItems))
+	}
+	for _, it := range merged {
+		if it.Quantity > maxItemQuantity {
+			return nil, invalid(fmt.Sprintf("quantity of a product must not exceed %d", maxItemQuantity))
+		}
+	}
+	return merged, nil
+}
+
+func mapCatalogError(err error) error {
+	switch {
+	case errors.Is(err, client.ErrOutOfStock):
+		return conflict(err.Error())
+	case errors.Is(err, client.ErrProductUnavailable):
+		return conflict(err.Error())
+	case errors.Is(err, client.ErrCatalogUnavailable):
+		return unavailable("catalog is temporarily unavailable, try again later")
+	default:
+		return fmt.Errorf("reserve stock: %w", err)
+	}
+}
+
+// resolveShop returns the shop of a seller or a "forbidden" error if the seller has none.
+func resolveShop(ctx context.Context, orders *repository.OrderRepository, sellerID uuid.UUID) (uuid.UUID, error) {
+	shopID, err := orders.GetShopIDBySellerID(ctx, sellerID)
+	if errors.Is(err, repository.ErrShopNotFound) {
+		return uuid.Nil, forbidden("seller has no shop")
+	}
+	return shopID, err
+}
+
+// Amounts are computed in cents to avoid floating point drift and stored with two decimals.
+func toCents(v float64) int64   { return int64(math.Round(v * 100)) }
+func fromCents(c int64) float64 { return float64(c) / 100 }

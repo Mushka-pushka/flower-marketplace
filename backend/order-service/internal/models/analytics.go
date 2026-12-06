@@ -11,11 +11,11 @@ type SellerAnalytics struct {
 
 // PopularProduct — популярный товар
 type PopularProduct struct {
-	ProductID   string  `json:"product_id"`
-	ProductName string  `json:"product_name"`
-	TotalSold   int     `json:"total_sold"`
+	ProductID    string  `json:"product_id"`
+	ProductName  string  `json:"product_name"`
+	TotalSold    int     `json:"total_sold"`
 	TotalRevenue float64 `json:"total_revenue"`
-	OrdersCount int     `json:"orders_count"`
+	OrdersCount  int     `json:"orders_count"`
 }
 
 // OrderStatsByStatus — статистика по статусам
@@ -26,7 +26,7 @@ type OrderStatsByStatus struct {
 
 // SalesDay — данные по продажам за день
 type SalesDay struct {
-    Date        string  `json:"date"`
-    OrdersCount int     `json:"orders_count"`
-    Revenue     float64 `json:"revenue"`
+	Date        string  `json:"date"`
+	OrdersCount int     `json:"orders_count"`
+	Revenue     float64 `json:"revenue"`
 }

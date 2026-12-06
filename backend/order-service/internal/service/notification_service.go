@@ -2,69 +2,32 @@ package service
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"log"
+	"log/slog"
+	"strings"
 
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
-
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-type NotificationService struct {
-	notifRepo *repository.NotificationRepository
-	cfg       *config.Config
-	rabbitCh  *amqp.Channel
+// NotificationService delivers email notifications. Delivery is emulated: the email is logged
+// with a masked recipient and without the body.
+type NotificationService struct{}
+
+// NewNotificationService creates a NotificationService.
+func NewNotificationService() *NotificationService {
+	return &NotificationService{}
 }
 
-func NewNotificationService(
-	notifRepo *repository.NotificationRepository,
-	cfg *config.Config,
-	rabbitCh *amqp.Channel,
-) *NotificationService {
-	return &NotificationService{
-		notifRepo: notifRepo,
-		cfg:       cfg,
-		rabbitCh:  rabbitCh,
-	}
+// Send "sends" the email.
+func (s *NotificationService) Send(ctx context.Context, n *models.EmailNotification) error {
+	slog.InfoContext(ctx, "email sent (emulated)", "to", maskEmail(n.To), "type", n.Type, "subject", n.Subject)
+	return nil
 }
 
-// SendEmailNotification — отправляет email-уведомление (эмуляция)
-func (s *NotificationService) SendEmailNotification(ctx context.Context, notif *models.EmailNotification) error {
-	return s.notifRepo.LogEmail(ctx, notif)
-}
-
-// PublishOrderEmail — публикация события для отправки email
-func (s *NotificationService) PublishOrderEmail(orderID, userEmail, userName, status, eventType string) {
-	subject := "Статус вашего заказа обновлён"
-	body := fmt.Sprintf(
-		"Здравствуйте, %s!\n\nСтатус вашего заказа #%s изменён на: %s.\n\nСпасибо, что выбираете наш маркетплейс!",
-		userName, orderID[:8], status,
-	)
-
-	notification := &models.EmailNotification{
-		To:      userEmail,
-		Subject: subject,
-		Body:    body,
-		Type:    eventType,
+func maskEmail(email string) string {
+	local, domain, ok := strings.Cut(email, "@")
+	runes := []rune(local)
+	if !ok || len(runes) == 0 {
+		return "***"
 	}
-
-	data, _ := json.Marshal(notification)
-	err := s.rabbitCh.Publish(
-		"",
-		"notification.email",
-		false,
-		false,
-		amqp.Publishing{
-			ContentType: "application/json",
-			Body:        data,
-		},
-	)
-	if err != nil {
-		log.Printf("Failed to publish email notification: %v", err)
-	} else {
-		log.Printf("Email notification queued for %s", userEmail)
-	}
+	return string(runes[:1]) + "***@" + domain
 }

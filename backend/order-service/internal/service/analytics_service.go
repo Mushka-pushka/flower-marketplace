@@ -3,46 +3,74 @@ package service
 import (
 	"context"
 
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/config"
+	"github.com/google/uuid"
+
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
-
-	"github.com/google/uuid"
 )
 
+const (
+	defaultPopularLimit = 10
+	maxPopularLimit     = 50
+	defaultDynamicsDays = 30
+	maxDynamicsDays     = 365
+)
+
+// AnalyticsService provides sales statistics to sellers for their own shop.
 type AnalyticsService struct {
-	analyticsRepo *repository.AnalyticsRepository
-	cfg           *config.Config
+	analytics *repository.AnalyticsRepository
+	orders    *repository.OrderRepository
 }
 
-func NewAnalyticsService(analyticsRepo *repository.AnalyticsRepository, cfg *config.Config) *AnalyticsService {
-	return &AnalyticsService{
-		analyticsRepo: analyticsRepo,
-		cfg:           cfg,
+// NewAnalyticsService creates an AnalyticsService.
+func NewAnalyticsService(analytics *repository.AnalyticsRepository, orders *repository.OrderRepository) *AnalyticsService {
+	return &AnalyticsService{analytics: analytics, orders: orders}
+}
+
+// Summary returns order counts, revenue and the average order sum of the seller's shop.
+func (s *AnalyticsService) Summary(ctx context.Context, sellerID uuid.UUID) (*models.SellerAnalytics, error) {
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
+	if err != nil {
+		return nil, err
 	}
+	return s.analytics.GetSellerAnalytics(ctx, shopID)
 }
 
-// GetSellerAnalytics — получает аналитику продавца
-func (s *AnalyticsService) GetSellerAnalytics(ctx context.Context, shopID uuid.UUID) (*models.SellerAnalytics, error) {
-	return s.analyticsRepo.GetSellerAnalytics(ctx, shopID)
+// PopularProducts returns the best-selling products of the seller's shop.
+func (s *AnalyticsService) PopularProducts(ctx context.Context, sellerID uuid.UUID, limit int) ([]models.PopularProduct, error) {
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
+	if err != nil {
+		return nil, err
+	}
+	return s.analytics.GetPopularProducts(ctx, shopID, clamp(limit, defaultPopularLimit, maxPopularLimit))
 }
 
-// GetPopularProducts — получает популярные товары
-func (s *AnalyticsService) GetPopularProducts(ctx context.Context, shopID uuid.UUID, limit int) ([]models.PopularProduct, error) {
-	return s.analyticsRepo.GetPopularProducts(ctx, shopID, limit)
+// StatusStats returns the number of orders per status of the seller's shop.
+func (s *AnalyticsService) StatusStats(ctx context.Context, sellerID uuid.UUID) ([]models.OrderStatsByStatus, error) {
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
+	if err != nil {
+		return nil, err
+	}
+	return s.analytics.GetOrderStatsByStatus(ctx, shopID)
 }
 
-// GetOrderStatsByStatus — получает статистику по статусам
-func (s *AnalyticsService) GetOrderStatsByStatus(ctx context.Context, shopID uuid.UUID) ([]models.OrderStatsByStatus, error) {
-	return s.analyticsRepo.GetOrderStatsByStatus(ctx, shopID)
+// SalesDynamics returns daily sales of the seller's shop for the last days days.
+func (s *AnalyticsService) SalesDynamics(ctx context.Context, sellerID uuid.UUID, days int) ([]models.SalesDay, error) {
+	shopID, err := resolveShop(ctx, s.orders, sellerID)
+	if err != nil {
+		return nil, err
+	}
+	return s.analytics.GetSalesDynamics(ctx, shopID, clamp(days, defaultDynamicsDays, maxDynamicsDays))
 }
 
-// GetSalesDynamics — получает динамику продаж
-func (s *AnalyticsService) GetSalesDynamics(ctx context.Context, shopID uuid.UUID, days int) ([]models.SalesDay, error) {
-    return s.analyticsRepo.GetSalesDynamics(ctx, shopID, days)
-}
-
-// GetShopIDBySellerID — возвращает shop_id продавца
-func (s *AnalyticsService) GetShopIDBySellerID(ctx context.Context, sellerID uuid.UUID) (uuid.UUID, error) {
-    return s.analyticsRepo.GetShopIDBySellerID(ctx, sellerID)
+// clamp returns fallback for non-positive values and max for values above it.
+func clamp(value, fallback, max int) int {
+	switch {
+	case value <= 0:
+		return fallback
+	case value > max:
+		return max
+	default:
+		return value
+	}
 }

@@ -1,198 +1,184 @@
 // @title           Flower Marketplace Order Service API
 // @version         1.0
-// @description     Сервис управления заказами, доставкой и статусами
-// @host      localhost:8083
-// @BasePath  /api/v1
+// @description     Заказы, статусы, отмена и аналитика продавца.
+// @host            localhost:8083
+// @BasePath        /api/v1
+// @securityDefinitions.apikey Bearer
+// @in              header
+// @name            Authorization
+// @description     Введите: Bearer <access-token>
 
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+	amqp "github.com/rabbitmq/amqp091-go"
+	httpSwagger "github.com/swaggo/http-swagger"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/client"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/handlers"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/messaging"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/worker"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
-	_ "github.com/joho/godotenv/autoload"
-	amqp "github.com/rabbitmq/amqp091-go"
-
 	_ "github.com/Mushka-pushka/flower-marketplace/backend/order-service/docs"
-	httpSwagger "github.com/swaggo/http-swagger"
 )
 
 func main() {
-	if err := godotenv.Load("../../.env"); err != nil {
-		log.Println("No .env file found, using environment variables")
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("order service stopped", "error", err)
+		os.Exit(1)
 	}
-	
-	cfg := config.Load()
+}
 
-	log.Printf("Order Service starting on port %s", cfg.Port)
-
-	// Подключение к PostgreSQL
-	connString := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
-
-	db, err := pgxpool.New(context.Background(), connString)
+func run() error {
+	if err := godotenv.Load("../../.env"); err != nil {
+		slog.Info("no .env file loaded, using the process environment")
+	}
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
 	}
 	defer db.Close()
-
-	if err := db.Ping(context.Background()); err != nil {
-		log.Fatalf("Failed to ping database: %v", err)
+	pingCtx, cancelPing := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelPing()
+	if err := db.Ping(pingCtx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
 	}
-	log.Println("Connected to PostgreSQL")
 
-	// Подключение к RabbitMQ
-	rabbitConn, err := amqp.Dial(cfg.RabbitMQURL)
+	conn, err := amqp.Dial(cfg.RabbitMQURL)
 	if err != nil {
-		log.Fatalf("Failed to connect to RabbitMQ: %v", err)
+		return fmt.Errorf("connect to RabbitMQ: %w", err)
 	}
-	defer rabbitConn.Close()
-	log.Println("Connected to RabbitMQ")
+	defer conn.Close()
 
-	rabbitCh, err := rabbitConn.Channel()
+	publishCh, err := conn.Channel()
 	if err != nil {
-		log.Fatalf("Failed to open RabbitMQ channel: %v", err)
+		return fmt.Errorf("open publisher channel: %w", err)
 	}
-	defer rabbitCh.Close()
+	defer publishCh.Close()
+	paymentCh, err := conn.Channel()
+	if err != nil {
+		return fmt.Errorf("open payment channel: %w", err)
+	}
+	defer paymentCh.Close()
+	notifyCh, err := conn.Channel()
+	if err != nil {
+		return fmt.Errorf("open notification channel: %w", err)
+	}
+	defer notifyCh.Close()
 
-	// Объявляем очереди
-	queues := []string{
-		"order.created",
-		"order.cancelled",
-		"order.status_changed",
-		"order.payment_completed",
-		"notification.order_created",
-		"notification.order_status_changed",
-	}
-	for _, queue := range queues {
-		_, err = rabbitCh.QueueDeclare(
-			queue,
-			true,
-			false,
-			false,
-			false,
-			nil,
-		)
-		if err != nil {
-			log.Fatalf("Failed to declare queue %s: %v", queue, err)
-		}
-		log.Printf("RabbitMQ queue declared: %s", queue)
+	if err := messaging.DeclareQueues(publishCh); err != nil {
+		return err
 	}
 
-	// ИНИЦИАЛИЗАЦИЯ
-
-	// Репозитории
 	orderRepo := repository.NewOrderRepository(db)
-	analyticsRepo := repository.NewAnalyticsRepository(db, cfg)
+	analyticsRepo := repository.NewAnalyticsRepository(db)
 
-	// Сервисы
-	analyticsService := service.NewAnalyticsService(analyticsRepo, cfg)
-	orderService := service.NewOrderService(orderRepo, cfg, rabbitCh)
-	notificationRepo := repository.NewNotificationRepository(db)
-	notificationService := service.NewNotificationService(notificationRepo, cfg, rabbitCh)
+	catalog := client.NewCatalogClient(cfg.CatalogInternalURL, cfg.InternalAPIToken)
+	publisher := messaging.NewPublisher(publishCh)
 
-	// Хендлеры
+	orderService := service.NewOrderService(orderRepo, catalog, publisher, cfg.PlatformCommission)
+	analyticsService := service.NewAnalyticsService(analyticsRepo, orderRepo)
+	notificationService := service.NewNotificationService()
+
 	orderHandler := handlers.NewOrderHandler(orderService)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsService)
+	healthHandler := handlers.NewHealthHandler(db)
 
-	// Middleware
-	authMiddleware := middleware.NewAuthMiddleware(cfg)
+	auth := middleware.NewAuthenticator(cfg.JWTSecret)
+	authenticated := auth.Required
+	seller := func(h http.HandlerFunc) http.HandlerFunc { return auth.RequireRole(h, middleware.RoleSeller) }
 
-	// Воркеры
-	orderWorker := worker.NewOrderWorker(orderService, rabbitCh)
-	notificationWorker := worker.NewNotificationWorker(notificationService, rabbitCh)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", healthHandler.Health)
 
-	// ============================================================
-	// ЗАПУСК ВОРКЕРОВ
-	// ============================================================
-	
-	// Запускаем ОДИН воркер для обработки событий оплаты
-    go func() {
-		log.Println("Starting order worker")
-        if err := orderWorker.Start(context.Background()); err != nil {
-			 log.Printf("Order worker error: %v", err)
-		}
-	}()
+	mux.HandleFunc("POST /api/v1/orders", authenticated(orderHandler.CreateOrder))
+	mux.HandleFunc("GET /api/v1/orders", authenticated(orderHandler.ListMyOrders))
+	mux.HandleFunc("GET /api/v1/orders/items", authenticated(orderHandler.ListMyOrderItems))
+	mux.HandleFunc("GET /api/v1/orders/can-review", authenticated(orderHandler.CanReview))
+	mux.HandleFunc("GET /api/v1/orders/shop", seller(orderHandler.ListShopOrders))
+	mux.HandleFunc("GET /api/v1/orders/{id}", authenticated(orderHandler.GetOrder))
+	mux.HandleFunc("POST /api/v1/orders/{id}/cancel", authenticated(orderHandler.CancelOrder))
+	mux.HandleFunc("PUT /api/v1/orders/{id}/status", seller(orderHandler.UpdateOrderStatus))
 
-	// Запускаем notification worker
-    go func() {
-		log.Println("Starting notification worker")
-        if err := notificationWorker.Start(context.Background()); err != nil {
-			log.Printf("Notification worker error: %v", err)
-		}
-	}()
+	mux.HandleFunc("GET /api/v1/analytics/seller", seller(analyticsHandler.Summary))
+	mux.HandleFunc("GET /api/v1/analytics/popular", seller(analyticsHandler.Popular))
+	mux.HandleFunc("GET /api/v1/analytics/statuses", seller(analyticsHandler.Statuses))
+	mux.HandleFunc("GET /api/v1/analytics/dynamics", seller(analyticsHandler.Dynamics))
 
-	// ============================================================
-	// РОУТЫ
-	// ============================================================
+	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
-	// ----- ПУБЛИЧНЫЕ ЭНДПОИНТЫ (без авторизации) -----
-	http.HandleFunc("GET /api/v1/orders", orderHandler.GetOrder)
-	http.HandleFunc("GET /api/v1/orders/shop", orderHandler.GetOrdersByShop)
-
-	// ----- ЗАЩИЩЕННЫЕ ЭНДПОИНТЫ -----
-	http.HandleFunc("POST /api/v1/orders", authMiddleware.AuthMiddleware(orderHandler.CreateOrder))
-	http.HandleFunc("GET /api/v1/orders/customer", authMiddleware.AuthMiddleware(orderHandler.GetOrdersByCustomer))
-	http.HandleFunc("POST /api/v1/orders/cancel", authMiddleware.AuthMiddleware(orderHandler.CancelOrder))
-	http.HandleFunc("PUT /api/v1/orders/status", authMiddleware.AuthMiddleware(orderHandler.UpdateOrderStatusBySeller))
-	http.HandleFunc("GET /api/v1/orders/can-review", authMiddleware.AuthMiddleware(orderHandler.CanReview))
-	http.HandleFunc("GET /api/v1/orders/items", authMiddleware.AuthMiddleware(orderHandler.GetOrderItemsByCustomer))
-
-	// ----- АНАЛИТИКА -----
-	http.HandleFunc("GET /api/v1/analytics/seller", authMiddleware.AuthMiddleware(analyticsHandler.GetSellerAnalytics))
-	http.HandleFunc("GET /api/v1/analytics/popular", authMiddleware.AuthMiddleware(analyticsHandler.GetPopularProducts))
-	http.HandleFunc("GET /api/v1/analytics/statuses", authMiddleware.AuthMiddleware(analyticsHandler.GetOrderStatsByStatus))
-	http.HandleFunc("GET /api/v1/analytics/dynamics", authMiddleware.AuthMiddleware(analyticsHandler.GetSalesDynamics))
-
-	// ----- SWAGGER -----
-	http.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
-	http.HandleFunc("GET /swagger/*", httpSwagger.WrapHandler)
-
-	// ============================================================
-	// СЕРВЕР
-	// ============================================================
-	
-	server := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      http.DefaultServeMux,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           middleware.Recover(middleware.Logging(mux)),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
+	var wg sync.WaitGroup
+	workerErr := make(chan error, 2)
+	startWorker := func(name string, run func(context.Context) error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := run(ctx); err != nil {
+				workerErr <- fmt.Errorf("%s: %w", name, err)
+			}
+		}()
+	}
+	startWorker("payment worker", worker.NewPaymentWorker(orderService, paymentCh).Run)
+	startWorker("notification worker", worker.NewNotificationWorker(notificationService, notifyCh).Run)
+
+	serverErr := make(chan error, 1)
 	go func() {
-		log.Printf("Server is running on http://localhost:%s", cfg.Port)
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+		slog.Info("order service listening", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
 		}
 	}()
 
-	// Graceful shutdown
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
-
-	log.Println("Shutting down server...")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("Server forced to shutdown: %v", err)
+	var runErr error
+	select {
+	case <-ctx.Done():
+		slog.Info("shutting down")
+	case runErr = <-serverErr:
+	case runErr = <-workerErr:
 	}
-	log.Println("Server stopped gracefully")
+
+	stop() // stops the workers
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		runErr = errors.Join(runErr, fmt.Errorf("shutdown server: %w", err))
+	}
+	wg.Wait()
+	return runErr
 }
