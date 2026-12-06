@@ -18,130 +18,165 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"log"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+	httpSwagger "github.com/swaggo/http-swagger"
+
+	_ "github.com/Mushka-pushka/flower-marketplace/backend/auth-service/docs"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
-	_ "github.com/joho/godotenv/autoload"
-
-	_ "github.com/Mushka-pushka/flower-marketplace/backend/auth-service/docs"
-	httpSwagger "github.com/swaggo/http-swagger"
 )
 
+const shutdownTimeout = 5 * time.Second
+
 func main() {
-	if err := godotenv.Load("../../.env"); err != nil{
-		log.Println("No .env file found, using environment variables")
+	if err := run(); err != nil {
+		slog.Error("auth service stopped with error", "error", err)
+		os.Exit(1)
 	}
-	cfg := config.Load()
+}
 
-	log.Printf("Auth Service starting on port %s", cfg.Port)
+func run() error {
+	loadEnvFiles(".env", "../../.env")
 
-	// Подключаемся к PostgreSQL
-	connString := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
-
-	log.Printf("Connection string: %s", connString)
-
-	db, err := pgxpool.New(context.Background(), connString)
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		return err
+	}
+
+	slog.SetDefault(newLogger(cfg.LogLevel))
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	if err != nil {
+		return err
 	}
 	defer db.Close()
 
-	if err := db.Ping(context.Background()); err != nil {
-		log.Fatalf("Failed to ping database: %v", err)
+	if err := db.Ping(ctx); err != nil {
+		return err
 	}
-	log.Println("Connected to PostgreSQL")
+	slog.Info("connected to PostgreSQL", "host", cfg.DBHost, "db", cfg.DBName)
 
-	// Инициализируем репозитории, сервисы, хендлеры
-	userRepo := repository.NewUserRepository(db)
-	authService := service.NewAuthService(userRepo, cfg)
-	authHandler := handlers.NewAuthHandler(authService)
-	authMiddleware := middleware.NewAuthMiddleware(authService)
-	adminRepo := repository.NewAdminRepository(db)
-	adminService := service.NewAdminService(adminRepo, cfg)
-	adminHandler := handlers.NewAdminHandler(adminService)
-	statsRepo := repository.NewAdminStatsRepository(db) // 🆕 передаём db
-	statsService := service.NewAdminStatsService(statsRepo, cfg)
-	statsHandler := handlers.NewAdminStatsHandler(statsService)
-
-	// Настраиваем роутер
-	// ----- ПУБЛИЧНЫЕ ЭНДПОИНТЫ (без авторизации) -----
-	http.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
-	http.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
-	http.HandleFunc("POST /api/v1/auth/refresh", authHandler.RefreshToken)
-	http.HandleFunc("POST /api/v1/auth/validate", authHandler.ValidateToken)
-
-	// ----- ЗАЩИЩЕННЫЕ ЭНДПОИНТЫ (требуется JWT) -----
-	http.HandleFunc("GET /api/v1/auth/me", authMiddleware.JWT(authHandler.Me))
-	http.HandleFunc("PUT /api/v1/auth/profile", authMiddleware.JWT(authHandler.UpdateProfile))
-	http.HandleFunc("PUT /api/v1/auth/password", authMiddleware.JWT(authHandler.ChangePassword))
-	http.HandleFunc("POST /api/v1/auth/avatar", authMiddleware.JWT(authHandler.UploadAvatar))
-
-	// ----- АДМИНИСТРИРОВАНИЕ (требуется JWT + роль admin) -----
-	http.HandleFunc("GET /api/v1/admin/sellers", authMiddleware.JWT(adminHandler.GetSellers))
-	http.HandleFunc("PUT /api/v1/admin/sellers/verify", authMiddleware.JWT(adminHandler.VerifySeller))
-	http.HandleFunc("PUT /api/v1/admin/users/status", authMiddleware.JWT(adminHandler.UpdateUserStatus))
-	http.HandleFunc("GET /api/v1/admin/users", authMiddleware.JWT(adminHandler.GetUsersList))
-	http.HandleFunc("GET /api/v1/admin/users/list", authMiddleware.JWT(adminHandler.GetUsersListWithFilters))
-	http.HandleFunc("GET /api/v1/admin/users/details", authMiddleware.JWT(adminHandler.GetUserByIDForAdmin))
-	http.HandleFunc("GET /api/v1/admin/stats", authMiddleware.JWT(statsHandler.GetAdminStats))
-	http.HandleFunc("GET /api/v1/admin/stats/daily", authMiddleware.JWT(statsHandler.GetDailyStats)) 
-
-	// ----- АДМИН: УПРАВЛЕНИЕ МАГАЗИНОМ ПРОДАВЦА -----
-    http.HandleFunc("GET /api/v1/admin/shop", authMiddleware.JWT(adminHandler.GetShopInfo))
-    http.HandleFunc("PUT /api/v1/admin/shop", authMiddleware.JWT(adminHandler.UpdateShopName))
-	http.HandleFunc("POST /api/v1/admin/shop/request-verification", authMiddleware.JWT(adminHandler.RequestShopVerification))
-
-	// ----- СТАТИЧЕСКИЕ ФАЙЛЫ (аватары) -----
-	http.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
-	
-	// ----- SWAGGER -----
-	http.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
-	http.HandleFunc("GET /swagger/*", httpSwagger.WrapHandler)
-
-	// Создаём сервер
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      http.DefaultServeMux,
+		Handler:      newRouter(db, cfg),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Запускаем сервер в горутине
+	serverErr := make(chan error, 1)
 	go func() {
-		log.Printf("Server is running on http://localhost:%s", cfg.Port)
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+		slog.Info("auth service started", "addr", "http://localhost:"+cfg.Port)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
 		}
 	}()
 
-	// Ждём сигнала для graceful shutdown
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
-
-	log.Println("Shutting down server...")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("Server forced to shutdown: %v", err)
+	select {
+	case err := <-serverErr:
+		return err
+	case <-ctx.Done():
+		slog.Info("shutting down server")
 	}
 
-	log.Println("Server stopped gracefully")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	slog.Info("server stopped gracefully")
+	return nil
+}
+
+// newRouter wires dependencies and registers all HTTP routes.
+func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
+	userRepo := repository.NewUserRepository(db)
+	adminRepo := repository.NewAdminRepository(db)
+	statsRepo := repository.NewAdminStatsRepository(db)
+
+	authService := service.NewAuthService(userRepo, cfg)
+	adminService := service.NewAdminService(adminRepo)
+	statsService := service.NewAdminStatsService(statsRepo)
+
+	authHandler := handlers.NewAuthHandler(authService)
+	adminHandler := handlers.NewAdminHandler(adminService)
+	statsHandler := handlers.NewAdminStatsHandler(statsService)
+
+	jwt := middleware.NewAuthMiddleware(authService).JWT
+	adminOnly := func(h http.HandlerFunc) http.HandlerFunc {
+		return jwt(middleware.RequireRole(models.RoleAdmin)(h))
+	}
+	sellerOnly := func(h http.HandlerFunc) http.HandlerFunc {
+		return jwt(middleware.RequireRole(models.RoleSeller)(h))
+	}
+
+	mux := http.NewServeMux()
+
+	// Public endpoints.
+	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
+	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
+	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.RefreshToken)
+
+	// Authenticated endpoints (any role).
+	mux.HandleFunc("POST /api/v1/auth/validate", jwt(authHandler.ValidateToken))
+	mux.HandleFunc("GET /api/v1/auth/me", jwt(authHandler.Me))
+	mux.HandleFunc("PUT /api/v1/auth/profile", jwt(authHandler.UpdateProfile))
+	mux.HandleFunc("PUT /api/v1/auth/password", jwt(authHandler.ChangePassword))
+	mux.HandleFunc("POST /api/v1/auth/avatar", jwt(authHandler.UploadAvatar))
+
+	// Administration (role: admin).
+	mux.HandleFunc("GET /api/v1/admin/sellers", adminOnly(adminHandler.GetSellers))
+	mux.HandleFunc("PUT /api/v1/admin/sellers/verify", adminOnly(adminHandler.VerifySeller))
+	mux.HandleFunc("GET /api/v1/admin/users", adminOnly(adminHandler.GetUsersList))
+	mux.HandleFunc("GET /api/v1/admin/users/list", adminOnly(adminHandler.GetUsersListWithFilters))
+	mux.HandleFunc("GET /api/v1/admin/users/details", adminOnly(adminHandler.GetUserByIDForAdmin))
+	mux.HandleFunc("PUT /api/v1/admin/users/status", adminOnly(adminHandler.UpdateUserStatus))
+	mux.HandleFunc("GET /api/v1/admin/stats", adminOnly(statsHandler.GetAdminStats))
+	mux.HandleFunc("GET /api/v1/admin/stats/daily", adminOnly(statsHandler.GetDailyStats))
+
+	// Seller shop management (role: seller).
+	mux.HandleFunc("GET /api/v1/admin/shop", sellerOnly(adminHandler.GetShopInfo))
+	mux.HandleFunc("PUT /api/v1/admin/shop", sellerOnly(adminHandler.UpdateShopName))
+	mux.HandleFunc("POST /api/v1/admin/shop/request-verification", sellerOnly(adminHandler.RequestShopVerification))
+
+	// Static files (avatars) and Swagger UI.
+	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
+	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
+
+	return mux
+}
+
+// loadEnvFiles loads the given .env files in order. Missing files are ignored,
+// and variables that are already set are never overridden, so earlier files win.
+func loadEnvFiles(paths ...string) {
+	for _, p := range paths {
+		if err := godotenv.Load(p); err == nil {
+			slog.Info("loaded env file", "path", p)
+		}
+	}
+}
+
+func newLogger(level string) *slog.Logger {
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(level)); err != nil {
+		l = slog.LevelInfo
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
 }

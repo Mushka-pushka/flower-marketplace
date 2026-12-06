@@ -1,325 +1,370 @@
+// Package service contains the business logic of the auth service.
 package service
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"log" 
+	"log/slog"
+	"net/mail"
+	"strings"
 	"time"
-
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/config"
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/config"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 )
 
+const (
+	minPasswordLength = 6
+	maxPasswordBytes  = 72 // bcrypt ignores everything after 72 bytes
+	maxNameLength     = 100
+
+	tokenTypeAccess  = "access"
+	tokenTypeRefresh = "refresh"
+)
+
+// Claims are the JWT claims issued by the auth service.
+type Claims struct {
+	Email string `json:"email,omitempty"`
+	Role  string `json:"role,omitempty"`
+	Type  string `json:"typ"`
+	jwt.RegisteredClaims
+}
+
+// AuthService implements registration, authentication and profile management.
 type AuthService struct {
 	userRepo *repository.UserRepository
 	cfg      *config.Config
 }
 
+// NewAuthService creates a new AuthService.
 func NewAuthService(userRepo *repository.UserRepository, cfg *config.Config) *AuthService {
-	return &AuthService{
-		userRepo: userRepo,
-		cfg:      cfg,
-	}
+	return &AuthService{userRepo: userRepo, cfg: cfg}
 }
 
-// Register — регистрация нового пользователя
+// AccessTokenTTL returns the lifetime of issued access tokens.
+func (s *AuthService) AccessTokenTTL() time.Duration {
+	return s.cfg.AccessTokenTTL
+}
+
+// Register creates a new customer or seller account.
+// A seller also gets a shop, created in the same database transaction.
 func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest) (*models.User, error) {
-	// Проверяем, что email не занят
-	existingUser, err := s.userRepo.GetByEmail(ctx, req.Email)
-	if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+	email, err := normalizeEmail(req.Email)
+	if err != nil {
 		return nil, err
 	}
-	if existingUser != nil {
-		return nil, errors.New("email already registered")
+	if err := validatePassword(req.Password); err != nil {
+		return nil, err
 	}
-
-	// Валидация роли - разрешены только customer и seller
-	allowedRoles := map[string]bool{
-		"customer": true,
-		"seller":   true,
-	}
-
-	role := "customer" // по умолчанию
-	if req.Role != "" {
-		if !allowedRoles[req.Role] {
-			return nil, errors.New("invalid role. Allowed: customer, seller")
-		}
-		role = req.Role
-	}
-
-	// Хешируем пароль
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	role, err := resolveRole(req.Role)
 	if err != nil {
-		return nil, fmt.Errorf("failed to hash password: %w", err)
+		return nil, err
+	}
+	firstName, lastName, phone, err := cleanProfile(req.FirstName, req.LastName, req.Phone)
+	if err != nil {
+		return nil, err
 	}
 
-	// Создаём пользователя
+	_, err = s.userRepo.GetByEmail(ctx, email)
+	switch {
+	case err == nil:
+		return nil, ErrEmailTaken
+	case !errors.Is(err, repository.ErrUserNotFound):
+		return nil, fmt.Errorf("check email: %w", err)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+
 	now := time.Now()
 	user := &models.User{
 		ID:           uuid.New(),
-		Email:        req.Email,
-		Phone:        req.Phone,
-		PasswordHash: string(hashedPassword),
-		FirstName:    req.FirstName,
-		LastName:     req.LastName,
+		Email:        email,
+		Phone:        phone,
+		PasswordHash: string(hash),
+		FirstName:    firstName,
+		LastName:     lastName,
 		Role:         role,
 		IsActive:     true,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
 
-	err = s.userRepo.Create(ctx, user)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", err)
+	if role == models.RoleSeller {
+		shopID, err := s.userRepo.CreateSellerWithShop(ctx, user, defaultShopName(firstName, lastName))
+		if err != nil {
+			return nil, createUserError(err)
+		}
+		user.ShopID = &shopID
+		return user, nil
 	}
 
-	// Если роль продавец — создаём магазин
-    if role == "seller" {
-        shopID, err := s.userRepo.CreateShop(ctx, user.ID, user.FirstName, user.LastName)
-        if err != nil {
-        return nil, fmt.Errorf("failed to create shop: %w", err)
-    }
-    // Обновляем shop_id у пользователя
-    err = s.userRepo.UpdateUserShopID(ctx, user.ID, shopID)
-    if err != nil {
-        return nil, fmt.Errorf("failed to update user shop_id: %w", err)
-    }
-    user.ShopID = &shopID
-    }
-
+	if err := s.userRepo.Create(ctx, user); err != nil {
+		return nil, createUserError(err)
+	}
 	return user, nil
 }
 
-// Login — вход пользователя
+// createUserError converts repository errors raised while creating a user.
+func createUserError(err error) error {
+	if errors.Is(err, repository.ErrEmailExists) {
+		return ErrEmailTaken
+	}
+	return fmt.Errorf("create user: %w", err)
+}
+
+// defaultShopName builds the initial shop name from the owner's name.
+func defaultShopName(firstName, lastName string) string {
+	owner := strings.TrimSpace(firstName + " " + lastName)
+	if owner == "" {
+		return "Мой магазин"
+	}
+	name := []rune("Магазин " + owner)
+	if len(name) > maxShopNameLen {
+		name = name[:maxShopNameLen]
+	}
+	return string(name)
+}
+
+// Login verifies credentials and returns the user with a new access/refresh token pair.
 func (s *AuthService) Login(ctx context.Context, req *models.LoginRequest) (*models.User, string, string, error) {
-	// Ищем пользователя по email
-	user, err := s.userRepo.GetByEmail(ctx, req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			return nil, "", "", errors.New("invalid credentials")
+			return nil, "", "", ErrInvalidCredentials
 		}
-		return nil, "", "", err
+		return nil, "", "", fmt.Errorf("find user: %w", err)
 	}
 
-	// Проверяем пароль
-	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password))
-	if err != nil {
-		return nil, "", "", errors.New("invalid credentials")
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+		return nil, "", "", ErrInvalidCredentials
 	}
 
-	// Проверяем, активен ли пользователь
 	if !user.IsActive {
-		return nil, "", "", errors.New("user account is deactivated")
+		return nil, "", "", ErrAccountDisabled
 	}
 
-	// Генерируем JWT-токены
 	accessToken, refreshToken, err := s.generateTokens(user)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("failed to generate tokens: %w", err)
+		return nil, "", "", fmt.Errorf("generate tokens: %w", err)
 	}
-
 	return user, accessToken, refreshToken, nil
 }
 
-// generateTokens — создаёт Access и Refresh токены
-func (s *AuthService) generateTokens(user *models.User) (string, string, error) {
-	// Access Token (живёт 15 минут)
-	accessExp := time.Now().Add(24 * time.Hour)
-	accessClaims := jwt.MapClaims{
-		"sub":   user.ID.String(),
-		"email": user.Email,
-		"role":  user.Role,
-		"exp":   accessExp.Unix(),
-		"iat":   time.Now().Unix(),
+// RefreshToken exchanges a valid refresh token for a new token pair.
+func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (string, string, error) {
+	claims, err := s.parseToken(refreshToken, tokenTypeRefresh)
+	if err != nil {
+		return "", "", err
 	}
-	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
-	accessSigned, err := accessToken.SignedString([]byte(s.cfg.JWTSecret))
+	userID, err := subjectID(claims)
 	if err != nil {
 		return "", "", err
 	}
 
-	// Refresh Token (живёт 7 дней)
-	refreshExp := time.Now().Add(7 * 24 * time.Hour)
-	refreshClaims := jwt.MapClaims{
-		"sub": user.ID.String(),
-		"exp": refreshExp.Unix(),
-		"iat": time.Now().Unix(),
-	}
-	refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
-	refreshSigned, err := refreshToken.SignedString([]byte(s.cfg.JWTSecret))
+	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
-		return "", "", err
-	}
-
-	return accessSigned, refreshSigned, nil
-}
-
-// ValidateToken — валидация JWT-токена
-func (s *AuthService) ValidateToken(tokenString string) (jwt.MapClaims, error) {
-	log.Printf("Validating token: %s", tokenString)
-
-	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return "", "", ErrInvalidToken
 		}
-		return []byte(s.cfg.JWTSecret), nil
-	})
-
-	if err != nil {
-		log.Printf("Token validation error: %v", err)
-		return nil, err
+		return "", "", fmt.Errorf("find user: %w", err)
+	}
+	if !user.IsActive {
+		return "", "", ErrAccountDisabled
 	}
 
-	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		log.Printf("Token valid for user: %v", claims["sub"])
-		return claims, nil
-	}
-	return nil, errors.New("invalid token")
+	return s.generateTokens(user)
 }
 
-// GetUserFromToken — извлекает пользователя из токена
-func (s *AuthService) GetUserFromToken(ctx context.Context, tokenString string) (*models.User, error) {
-	claims, err := s.ValidateToken(tokenString)
+// GetUserFromToken returns the user owning a valid access token.
+func (s *AuthService) GetUserFromToken(ctx context.Context, accessToken string) (*models.User, error) {
+	userID, err := s.ValidateTokenAndGetUserID(accessToken)
 	if err != nil {
 		return nil, err
 	}
-
-	userIDStr, ok := claims["sub"].(string)
-	if !ok {
-		return nil, errors.New("invalid token: missing subject")
-	}
-
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid user ID: %w", err)
-	}
-
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	return user, nil
+	return s.userRepo.GetByID(ctx, userID)
 }
 
-// UpdateProfile — обновляет профиль пользователя
+// ValidateTokenAndGetUserID validates an access token and returns the user ID.
+func (s *AuthService) ValidateTokenAndGetUserID(accessToken string) (uuid.UUID, error) {
+	claims, err := s.parseToken(accessToken, tokenTypeAccess)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return subjectID(claims)
+}
+
+// GetUserByID returns a user by ID.
+func (s *AuthService) GetUserByID(ctx context.Context, userID uuid.UUID) (*models.User, error) {
+	return s.userRepo.GetByID(ctx, userID)
+}
+
+// UpdateProfile updates non-empty profile fields of the user.
 func (s *AuthService) UpdateProfile(ctx context.Context, userID uuid.UUID, req *models.UpdateProfileRequest) (*models.User, error) {
+	firstName, lastName, phone, err := cleanProfile(req.FirstName, req.LastName, req.Phone)
+	if err != nil {
+		return nil, err
+	}
+
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	if req.FirstName != "" {
-		user.FirstName = req.FirstName
+	if firstName != "" {
+		user.FirstName = firstName
 	}
-	if req.LastName != "" {
-		user.LastName = req.LastName
+	if lastName != "" {
+		user.LastName = lastName
 	}
-	if req.Phone != "" {
-		user.Phone = req.Phone
+	if phone != "" {
+		user.Phone = phone
 	}
 	user.UpdatedAt = time.Now()
 
-	err = s.userRepo.UpdateProfile(ctx, user)
-	if err != nil {
-		return nil, err
+	if err := s.userRepo.UpdateProfile(ctx, user); err != nil {
+		return nil, fmt.Errorf("update profile: %w", err)
 	}
-
 	return user, nil
 }
 
-// ChangePassword — меняет пароль пользователя
+// ChangePassword changes the password after verifying the old one.
 func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req *models.ChangePasswordRequest) error {
+	if err := validatePassword(req.NewPassword); err != nil {
+		return err
+	}
+
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	// Проверяем старый пароль
-	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword))
-	if err != nil {
-		return errors.New("invalid old password")
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword)); err != nil {
+		return ErrInvalidOldPassword
 	}
 
-	// Хешируем новый пароль
-	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
+		return fmt.Errorf("hash password: %w", err)
 	}
-
-	return s.userRepo.UpdatePassword(ctx, userID, string(newHash))
+	return s.userRepo.UpdatePassword(ctx, userID, string(hash))
 }
 
-// ValidateTokenAndGetUserID — проверяет JWT и возвращает user_id
-func (s *AuthService) ValidateTokenAndGetUserID(tokenString string) (uuid.UUID, error) {
-	claims, err := s.ValidateToken(tokenString)
-	if err != nil {
-		return uuid.Nil, err
-	}
-
-	userIDStr, ok := claims["sub"].(string)
-	if !ok {
-		return uuid.Nil, errors.New("invalid token: missing subject")
-	}
-
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("invalid user ID: %w", err)
-	}
-
-	return userID, nil
-}
-
-// RefreshToken — обновление токенов
-func (s *AuthService) RefreshToken(refreshTokenStr string) (string, string, error) {
-	// Валидируем refresh токен
-	claims, err := s.ValidateToken(refreshTokenStr)
-	if err != nil {
-		return "", "", errors.New("invalid refresh token")
-	}
-
-	userIDStr, ok := claims["sub"].(string)
-	if !ok {
-		return "", "", errors.New("invalid token: missing subject")
-	}
-
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		return "", "", errors.New("invalid user ID")
-	}
-
-	// Получаем пользователя
-	ctx := context.Background()
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		return "", "", errors.New("user not found")
-	}
-
-	// Генерируем новые токены
-	return s.generateTokens(user)
-}
-
-// UpdateAvatar — обновляет аватар пользователя
+// UpdateAvatar stores the avatar URL of the user.
 func (s *AuthService) UpdateAvatar(ctx context.Context, userID uuid.UUID, avatarURL *string) error {
-    return s.userRepo.UpdateAvatar(ctx, userID, avatarURL)
+	return s.userRepo.UpdateAvatar(ctx, userID, avatarURL)
 }
 
-// GetUserByID — получает пользователя по ID
-func (s *AuthService) GetUserByID(ctx context.Context, userID uuid.UUID) (*models.User, error) {
-    return s.userRepo.GetByID(ctx, userID)
+// generateTokens issues an access and a refresh token for the user.
+func (s *AuthService) generateTokens(user *models.User) (string, string, error) {
+	access, err := s.signToken(user, tokenTypeAccess, s.cfg.AccessTokenTTL)
+	if err != nil {
+		return "", "", err
+	}
+	refresh, err := s.signToken(user, tokenTypeRefresh, s.cfg.RefreshTokenTTL)
+	if err != nil {
+		return "", "", err
+	}
+	return access, refresh, nil
 }
 
-// RequestShopVerification — отправка магазина на верификацию
-func (s *AdminService) RequestShopVerification(ctx context.Context, sellerID uuid.UUID) error {
-    shopID, err := s.adminRepo.GetShopIDBySellerID(ctx, sellerID)
-    if err != nil || shopID == uuid.Nil {
-        return errors.New("seller has no shop")
-    }
-    return s.adminRepo.RequestShopVerification(ctx, shopID)
+func (s *AuthService) signToken(user *models.User, tokenType string, ttl time.Duration) (string, error) {
+	now := time.Now()
+	claims := Claims{
+		Type: tokenType,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   user.ID.String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
+		},
+	}
+	if tokenType == tokenTypeAccess {
+		claims.Email = user.Email
+		claims.Role = user.Role
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(s.cfg.JWTSecret))
+}
+
+// parseToken verifies signature, expiration and the expected token type.
+func (s *AuthService) parseToken(tokenString, expectedType string) (*Claims, error) {
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		claims,
+		func(*jwt.Token) (any, error) { return []byte(s.cfg.JWTSecret), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil || !token.Valid {
+		slog.Debug("token rejected", "error", err)
+		return nil, ErrInvalidToken
+	}
+	if claims.Type != expectedType {
+		slog.Debug("unexpected token type", "got", claims.Type, "want", expectedType)
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+func subjectID(claims *Claims) (uuid.UUID, error) {
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil, ErrInvalidToken
+	}
+	return id, nil
+}
+
+func normalizeEmail(raw string) (string, error) {
+	email := strings.ToLower(strings.TrimSpace(raw))
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address != email {
+		return "", invalidInput("email is invalid")
+	}
+	return email, nil
+}
+
+func validatePassword(password string) error {
+	if utf8.RuneCountInString(password) < minPasswordLength {
+		return invalidInput(fmt.Sprintf("password must be at least %d characters", minPasswordLength))
+	}
+	if len(password) > maxPasswordBytes {
+		return invalidInput(fmt.Sprintf("password must be at most %d bytes", maxPasswordBytes))
+	}
+	return nil
+}
+
+func resolveRole(role string) (string, error) {
+	switch role {
+	case "":
+		return models.RoleCustomer, nil
+	case models.RoleCustomer, models.RoleSeller:
+		return role, nil
+	default:
+		return "", ErrInvalidRole
+	}
+}
+
+// cleanProfile trims profile fields and checks their length.
+func cleanProfile(firstName, lastName, phone string) (string, string, string, error) {
+	firstName = strings.TrimSpace(firstName)
+	lastName = strings.TrimSpace(lastName)
+	phone = strings.TrimSpace(phone)
+
+	for field, value := range map[string]string{"first_name": firstName, "last_name": lastName, "phone": phone} {
+		if utf8.RuneCountInString(value) > maxNameLength {
+			return "", "", "", invalidInput(fmt.Sprintf("%s is too long", field))
+		}
+	}
+	return firstName, lastName, phone, nil
 }

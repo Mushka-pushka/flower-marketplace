@@ -1,69 +1,50 @@
 package handlers
 
 import (
-	"encoding/json"
-	"log" 
-	"fmt" 
-	"io"  
+	"errors"
+	"log/slog"
 	"net/http"
-	"os"   
-	"path/filepath"
-	"strings"
-	"time"
 
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
 )
 
+// AuthHandler serves registration, authentication and profile endpoints.
 type AuthHandler struct {
 	authService *service.AuthService
 }
 
+// NewAuthHandler creates a new AuthHandler.
 func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 	return &AuthHandler{authService: authService}
 }
 
 // Register godoc
 // @Summary      Регистрация нового пользователя
-// @Description  Создаёт нового пользователя с ролью customer или seller
+// @Description  Создаёт нового пользователя с ролью customer или seller. Для продавца автоматически создаётся магазин
 // @Tags         auth
 // @Accept       json
 // @Produce      json
 // @Param        request body models.RegisterRequest true "Данные для регистрации"
 // @Success      201 {object} models.UserResponse
 // @Failure      400 {object} ErrorResponse
+// @Failure      409 {object} ErrorResponse "Email уже зарегистрирован"
+// @Failure      500 {object} ErrorResponse
 // @Router       /auth/register [post]
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req models.RegisterRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	user, err := h.authService.Register(r.Context(), &req)
 	if err != nil {
-		http.Error(w, `{"error": "`+err.Error()+`"}`, http.StatusBadRequest)
+		respondServiceError(w, r, err)
 		return
 	}
 
-	response := models.UserResponse{
-		ID:        user.ID,
-		Email:     user.Email,
-		Phone:     user.Phone,
-		FirstName: user.FirstName,
-		LastName:  user.LastName,
-		Role:      user.Role,
-		IsActive:  user.IsActive,
-		AvatarURL: user.AvatarURL,
-		ShopID:    user.ShopID,
-		CreatedAt: user.CreatedAt,
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	respondJSON(w, http.StatusCreated, user.ToResponse())
 }
 
 // Login godoc
@@ -74,50 +55,83 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        request body models.LoginRequest true "Email и пароль"
 // @Success      200 {object} models.LoginResponse
-// @Failure      401 {object} ErrorResponse
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse "Неверный email или пароль"
+// @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
+// @Failure      500 {object} ErrorResponse
 // @Router       /auth/login [post]
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req models.LoginRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("Login: invalid request body: %v", err)
-		http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+	if !decodeJSON(w, r, &req) {
 		return
 	}
-
-	log.Printf("Login attempt for email: %s", req.Email)
 
 	user, accessToken, refreshToken, err := h.authService.Login(r.Context(), &req)
 	if err != nil {
-		log.Printf("Login failed for %s: %v", req.Email, err) 
-		http.Error(w, `{"error": "`+err.Error()+`"}`, http.StatusUnauthorized)
+		respondServiceError(w, r, err)
 		return
 	}
 
-	log.Printf("Login successful for %s", req.Email) 
-
-	response := models.LoginResponse{
+	userResponse := user.ToResponse()
+	respondJSON(w, http.StatusOK, models.LoginResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		TokenType:    "Bearer",
-		ExpiresIn:    900,
-		User: &models.UserResponse{
-			ID:        user.ID,
-			Email:     user.Email,
-			Phone:     user.Phone,
-			FirstName: user.FirstName,
-			LastName:  user.LastName,
-			Role:      user.Role,
-			IsActive:  user.IsActive,
-			AvatarURL: user.AvatarURL,
-			ShopID:    user.ShopID,
-			CreatedAt: user.CreatedAt,
-		},
+		TokenType:    tokenTypeBearer,
+		ExpiresIn:    int64(h.authService.AccessTokenTTL().Seconds()),
+		User:         &userResponse,
+	})
+}
+
+// RefreshToken godoc
+// @Summary      Обновление JWT-токенов
+// @Description  Обменивает действующий refresh-токен на новую пару access и refresh токенов
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body RefreshRequest true "Refresh токен"
+// @Success      200 {object} RefreshResponse
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
+// @Failure      500 {object} ErrorResponse
+// @Router       /auth/refresh [post]
+func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
+	var req RefreshRequest
+	if !decodeJSON(w, r, &req) {
+		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	accessToken, refreshToken, err := h.authService.RefreshToken(r.Context(), req.RefreshToken)
+	if err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, RefreshResponse{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		TokenType:    tokenTypeBearer,
+	})
+}
+
+// ValidateToken godoc
+// @Summary      Проверка JWT-токена
+// @Description  Проверяет access-токен и активность аккаунта, возвращает user_id и роль. Используется другими сервисами
+// @Tags         auth
+// @Produce      json
+// @Security     Bearer
+// @Success      200 {object} ValidateResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
+// @Router       /auth/validate [post]
+func (h *AuthHandler) ValidateToken(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.GetUserFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "user not authenticated")
+		return
+	}
+
+	respondJSON(w, http.StatusOK, ValidateResponse{UserID: user.ID, Role: user.Role})
 }
 
 // Me godoc
@@ -130,36 +144,18 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 // @Failure      401 {object} ErrorResponse
 // @Router       /auth/me [get]
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
-	log.Println("Me handler called")
-	user, ok := r.Context().Value(middleware.UserKey).(*models.User)
+	user, ok := middleware.GetUserFromContext(r.Context())
 	if !ok {
-		log.Println("Me: user not found in context")
-		http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
+		respondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	log.Printf("Me: user found: %s", user.Email)
-
-	response := models.UserResponse{
-		ID:        user.ID,
-		Email:     user.Email,
-		Phone:     user.Phone,
-		FirstName: user.FirstName,
-		LastName:  user.LastName,
-		Role:      user.Role,
-		IsActive:  user.IsActive,
-		AvatarURL: user.AvatarURL,
-		ShopID:    user.ShopID,
-		CreatedAt: user.CreatedAt,
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	respondJSON(w, http.StatusOK, user.ToResponse())
 }
 
 // UpdateProfile godoc
 // @Summary      Обновление профиля пользователя
-// @Description  Изменяет имя, фамилию и телефон пользователя
+// @Description  Изменяет имя, фамилию и телефон пользователя. Пустые поля не изменяются
 // @Tags         profile
 // @Accept       json
 // @Produce      json
@@ -168,39 +164,26 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} models.UserResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      500 {object} ErrorResponse
 // @Router       /auth/profile [put]
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
-	var req models.UpdateProfileRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
+	userID, ok := currentUserID(w, r)
+	if !ok {
 		return
 	}
 
-	// Берем user_id из контекста
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
-	if !ok {
-		respondWithError(w, http.StatusUnauthorized, "user not authenticated")
+	var req models.UpdateProfileRequest
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
 	user, err := h.authService.UpdateProfile(r.Context(), userID, &req)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondServiceError(w, r, err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, models.UserResponse{
-		ID:        user.ID,
-		Email:     user.Email,
-		Phone:     user.Phone,
-		FirstName: user.FirstName,
-		LastName:  user.LastName,
-		Role:      user.Role,
-		IsActive:  user.IsActive,
-		AvatarURL: user.AvatarURL,
-		ShopID:    user.ShopID,
-		CreatedAt: user.CreatedAt,
-	})
+	respondJSON(w, http.StatusOK, user.ToResponse())
 }
 
 // ChangePassword godoc
@@ -211,206 +194,96 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Security     Bearer
 // @Param        request body models.ChangePasswordRequest true "Старый и новый пароль"
-// @Success      200 {object} map[string]string
+// @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      500 {object} ErrorResponse
 // @Router       /auth/password [put]
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
-	var req models.ChangePasswordRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-
-	// Берем user_id из контекста
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	userID, ok := currentUserID(w, r)
 	if !ok {
-		respondWithError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	err := h.authService.ChangePassword(r.Context(), userID, &req)
-	if err != nil {
-		status := http.StatusInternalServerError
-		if err.Error() == "invalid old password" {
-			status = http.StatusBadRequest
-		}
-		respondWithError(w, status, err.Error())
+	var req models.ChangePasswordRequest
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, map[string]string{"message": "Пароль успешно изменён"})
+	if err := h.authService.ChangePassword(r.Context(), userID, &req); err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, MessageResponse{Message: "Пароль успешно изменён"})
 }
 
-// RefreshToken godoc
-// @Summary      Обновление JWT-токенов
-// @Description  Обновляет access и refresh токены
-// @Tags         auth
-// @Accept       json
-// @Produce      json
-// @Param        request body RefreshRequest true "Refresh токен"
-// @Success      200 {object} RefreshResponse
-// @Failure      400 {object} ErrorResponse
-// @Failure      401 {object} ErrorResponse
-// @Router       /auth/refresh [post]
-func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		RefreshToken string `json:"refresh_token"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-
-	accessToken, refreshToken, err := h.authService.RefreshToken(req.RefreshToken)
-	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-
-	respondWithJSON(w, http.StatusOK, map[string]string{
-		"access_token":  accessToken,
-		"refresh_token": refreshToken,
-		"token_type":    "Bearer",
-	})
-}
-
-// ValidateToken godoc
-// @Summary      Проверка JWT-токена
-// @Description  Проверяет валидность JWT-токена и возвращает user_id и роль
-// @Tags         auth
+// UploadAvatar godoc
+// @Summary      Загрузка аватара
+// @Description  Загружает изображение (JPEG, PNG, GIF или WebP, до 5 МБ) и заменяет текущий аватар. Тип файла определяется по содержимому
+// @Tags         profile
+// @Accept       mpfd
 // @Produce      json
 // @Security     Bearer
-// @Success      200 {object} map[string]string
+// @Param        avatar formData file true "Файл изображения"
+// @Success      200 {object} models.UserResponse
+// @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
-// @Router       /auth/validate [post]
-func (h *AuthHandler) ValidateToken(w http.ResponseWriter, r *http.Request) {
-	tokenStr := r.Header.Get("Authorization")
-	log.Printf("ValidateToken called, Authorization header: %s", tokenStr)
-	if tokenStr == "" {
-		respondWithError(w, http.StatusUnauthorized, "missing token")
+// @Failure      413 {object} ErrorResponse "Файл слишком большой"
+// @Failure      500 {object} ErrorResponse
+// @Router       /auth/avatar [post]
+func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUserID(w, r)
+	if !ok {
 		return
 	}
 
-	if strings.HasPrefix(tokenStr, "Bearer ") {
-		tokenStr = strings.TrimPrefix(tokenStr, "Bearer ")
-	}
-
-	userID, err := h.authService.ValidateTokenAndGetUserID(tokenStr)
+	// Allow 1 MB on top of the file limit for multipart overhead.
+	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes+1<<20)
+	file, header, err := r.FormFile("avatar")
 	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "invalid token")
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			respondError(w, http.StatusRequestEntityTooLarge, "file too large (max 5MB)")
+			return
+		}
+		respondError(w, http.StatusBadRequest, "avatar file is required")
+		return
+	}
+	defer file.Close()
+
+	if header.Size > maxAvatarBytes {
+		respondError(w, http.StatusRequestEntityTooLarge, "file too large (max 5MB)")
 		return
 	}
 
 	user, err := h.authService.GetUserByID(r.Context(), userID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondServiceError(w, r, err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, map[string]string{
-		"user_id": userID.String(),
-		"role":    user.Role, 
-	})
-}
+	avatarURL, err := saveAvatar(file, userID)
+	if err != nil {
+		if errors.Is(err, errUnsupportedImage) {
+			respondError(w, http.StatusBadRequest, "avatar must be a JPEG, PNG, GIF or WebP image")
+			return
+		}
+		respondServiceError(w, r, err)
+		return
+	}
 
-// UploadAvatar — загрузка аватара пользователя
-func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
-    // Получаем user_id из контекста
-    userID, ok := middleware.GetUserIDFromContext(r.Context())
-    if !ok {
-        respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-        return
-    }
+	if err := h.authService.UpdateAvatar(r.Context(), userID, &avatarURL); err != nil {
+		removeAvatar(avatarURL)
+		respondServiceError(w, r, err)
+		return
+	}
 
-    // Ограничиваем размер файла (10MB)
-    err := r.ParseMultipartForm(10 << 20) // 10 MB
-    if err != nil {
-        respondWithError(w, http.StatusBadRequest, "file too large (max 10MB)")
-        return
-    }
+	if user.AvatarURL != nil {
+		removeAvatar(*user.AvatarURL)
+	}
+	user.AvatarURL = &avatarURL
+	slog.Info("avatar updated", "user_id", userID)
 
-    // Получаем файл из запроса
-    file, header, err := r.FormFile("avatar")
-    if err != nil {
-        respondWithError(w, http.StatusBadRequest, "failed to get avatar file")
-        return
-    }
-    defer file.Close()
-
-    // Проверяем тип файла
-    contentType := header.Header.Get("Content-Type")
-    if !strings.HasPrefix(contentType, "image/") {
-        respondWithError(w, http.StatusBadRequest, "file must be an image")
-        return
-    }
-
-    // Создаём директорию для загрузок
-    uploadDir := "uploads/avatars"
-    if err := os.MkdirAll(uploadDir, 0755); err != nil {
-        respondWithError(w, http.StatusInternalServerError, "failed to create upload directory")
-        return
-    }
-
-    // Генерируем уникальное имя файла
-    ext := filepath.Ext(header.Filename)
-    filename := fmt.Sprintf("%s-%d%s", userID.String(), time.Now().UnixNano(), ext)
-    filePath := filepath.Join(uploadDir, filename)
-
-    // Сохраняем файл
-    dst, err := os.Create(filePath)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, "failed to save file")
-        return
-    }
-    defer dst.Close()
-
-    if _, err := io.Copy(dst, file); err != nil {
-        respondWithError(w, http.StatusInternalServerError, "failed to save file")
-        return
-    }
-
-    // Формируем URL аватара
-    avatarURL := "/uploads/avatars/" + filename
-
-    // Обновляем URL аватара в БД
-    err = h.authService.UpdateAvatar(r.Context(), userID, &avatarURL)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    // Возвращаем обновлённого пользователя
-    user, err := h.authService.GetUserByID(r.Context(), userID)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    respondWithJSON(w, http.StatusOK, models.UserResponse{
-        ID:        user.ID,
-        Email:     user.Email,
-        Phone:     user.Phone,
-        FirstName: user.FirstName,
-        LastName:  user.LastName,
-        Role:      user.Role,
-        IsActive:  user.IsActive,
-        AvatarURL: user.AvatarURL,
-		ShopID:    user.ShopID,
-        CreatedAt: user.CreatedAt,
-    })
-}
-
-// ============================================================
-// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (используются из admin.go)
-// ============================================================
-
-type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token"`
-}
-
-type RefreshResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
+	respondJSON(w, http.StatusOK, user.ToResponse())
 }

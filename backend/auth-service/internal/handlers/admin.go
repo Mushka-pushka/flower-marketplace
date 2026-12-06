@@ -1,80 +1,80 @@
 package handlers
 
 import (
-	"encoding/json"
-	"log" 
+	"errors"
 	"net/http"
-	"strconv"
 
-    "github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"  
+	"github.com/google/uuid"
+
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
-	"github.com/google/uuid"
 )
 
+// AdminHandler serves administrator endpoints and seller shop management.
 type AdminHandler struct {
 	adminService *service.AdminService
 }
 
+// NewAdminHandler creates a new AdminHandler.
 func NewAdminHandler(adminService *service.AdminService) *AdminHandler {
 	return &AdminHandler{adminService: adminService}
 }
 
 // GetSellers godoc
 // @Summary      Получение списка продавцов
-// @Description  Возвращает список всех продавцов с фильтром по верификации
+// @Description  Возвращает список всех продавцов с фильтром по верификации. Доступно администратору
 // @Tags         admin
 // @Produce      json
 // @Security     Bearer
 // @Param        verified query bool false "Фильтр по верификации"
 // @Success      200 {array} models.SellerWithUser
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/sellers [get]
 func (h *AdminHandler) GetSellers(w http.ResponseWriter, r *http.Request) {
-    log.Println("GetSellers: START")  
+	verified, ok := queryBool(w, r, "verified")
+	if !ok {
+		return
+	}
 
-    var verified *bool
-    if v := r.URL.Query().Get("verified"); v != "" {
-        b := v == "true"
-        verified = &b
-    }
+	sellers, err := h.adminService.GetSellers(r.Context(), verified)
+	if err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
 
-    log.Printf("GetSellers: verified=%v", verified)  
-
-    sellers, err := h.adminService.GetSellers(r.Context(), verified)
-    if err != nil {
-        log.Printf("GetSellers: ERROR: %v", err)  
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    log.Printf("GetSellers: SUCCESS, count=%d", len(sellers))  
-
-    respondWithJSON(w, http.StatusOK, sellers)
+	respondJSON(w, http.StatusOK, sellers)
 }
 
 // VerifySeller godoc
 // @Summary      Верификация продавца
-// @Description  Подтверждает или отклоняет продавца
+// @Description  Подтверждает или отклоняет магазин продавца. Доступно администратору
 // @Tags         admin
 // @Accept       json
 // @Produce      json
 // @Security     Bearer
 // @Param        request body models.VerifySellerRequest true "Данные для верификации"
-// @Success      200 {object} map[string]string
+// @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse "Магазин не найден"
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/sellers/verify [put]
 func (h *AdminHandler) VerifySeller(w http.ResponseWriter, r *http.Request) {
 	var req models.VerifySellerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.ShopID == uuid.Nil {
+		respondError(w, http.StatusBadRequest, "shop_id is required")
 		return
 	}
 
-	err := h.adminService.VerifySeller(r.Context(), req.ShopID, req.Verify)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+	if err := h.adminService.VerifySeller(r.Context(), req.ShopID, req.Verify); err != nil {
+		respondServiceError(w, r, err)
 		return
 	}
 
@@ -82,31 +82,41 @@ func (h *AdminHandler) VerifySeller(w http.ResponseWriter, r *http.Request) {
 	if !req.Verify {
 		message = "Продавец отклонён"
 	}
-	respondWithJSON(w, http.StatusOK, map[string]string{"message": message})
+	respondJSON(w, http.StatusOK, MessageResponse{Message: message})
 }
 
 // UpdateUserStatus godoc
 // @Summary      Блокировка/разблокировка пользователя
-// @Description  Изменяет статус пользователя (активен/заблокирован)
+// @Description  Изменяет статус пользователя (активен/заблокирован). Администратор не может заблокировать себя. Доступно администратору
 // @Tags         admin
 // @Accept       json
 // @Produce      json
 // @Security     Bearer
 // @Param        request body models.UpdateUserStatusRequest true "Данные для обновления"
-// @Success      200 {object} map[string]string
+// @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse "Пользователь не найден"
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/users/status [put]
 func (h *AdminHandler) UpdateUserStatus(w http.ResponseWriter, r *http.Request) {
-	var req models.UpdateUserStatusRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
+	actorID, ok := currentUserID(w, r)
+	if !ok {
 		return
 	}
 
-	err := h.adminService.UpdateUserStatus(r.Context(), req.UserID, req.IsActive)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+	var req models.UpdateUserStatusRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.UserID == uuid.Nil {
+		respondError(w, http.StatusBadRequest, "user_id is required")
+		return
+	}
+
+	if err := h.adminService.UpdateUserStatus(r.Context(), actorID, req.UserID, req.IsActive); err != nil {
+		respondServiceError(w, r, err)
 		return
 	}
 
@@ -114,269 +124,231 @@ func (h *AdminHandler) UpdateUserStatus(w http.ResponseWriter, r *http.Request) 
 	if !req.IsActive {
 		message = "Пользователь заблокирован"
 	}
-	respondWithJSON(w, http.StatusOK, map[string]string{"message": message})
+	respondJSON(w, http.StatusOK, MessageResponse{Message: message})
 }
 
 // GetUsersList godoc
 // @Summary      Получение списка пользователей
-// @Description  Возвращает список пользователей с фильтрацией по роли и статусу
+// @Description  Возвращает список пользователей с фильтрацией по роли и статусу. Доступно администратору
 // @Tags         admin
 // @Produce      json
 // @Security     Bearer
-// @Param        role query string false "Роль пользователя"
+// @Param        role query string false "Роль пользователя" Enums(customer, seller, admin)
 // @Param        is_active query bool false "Статус активности"
-// @Param        limit query int false "Количество записей" default(20)
+// @Param        limit query int false "Количество записей (максимум 100)" default(20)
 // @Param        offset query int false "Смещение" default(0)
-// @Success      200 {array} models.UserResponse
+// @Success      200 {array} models.User
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/users [get]
 func (h *AdminHandler) GetUsersList(w http.ResponseWriter, r *http.Request) {
-	role := r.URL.Query().Get("role")
-	var isActive *bool
-	if v := r.URL.Query().Get("is_active"); v != "" {
-		b := v == "true"
-		isActive = &b
-	}
-
-	limit := 20
-	if l := r.URL.Query().Get("limit"); l != "" {
-		if val, err := strconv.Atoi(l); err == nil && val > 0 {
-			limit = val
-		}
-	}
-
-	offset := 0
-	if o := r.URL.Query().Get("offset"); o != "" {
-		if val, err := strconv.Atoi(o); err == nil && val >= 0 {
-			offset = val
-		}
-	}
-
-	users, err := h.adminService.GetUsersList(r.Context(), role, isActive, limit, offset)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+	isActive, ok := queryBool(w, r, "is_active")
+	if !ok {
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, users)
+	users, err := h.adminService.GetUsersList(
+		r.Context(),
+		r.URL.Query().Get("role"),
+		isActive,
+		queryInt(r, "limit"),
+		queryInt(r, "offset"),
+	)
+	if err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, users)
 }
 
 // GetUsersListWithFilters godoc
 // @Summary      Получение списка пользователей с расширенной фильтрацией
-// @Description  Возвращает список пользователей с фильтрацией по роли, статусу и поиску
+// @Description  Возвращает страницу пользователей с фильтрацией по роли, статусу и поиску, а также общее количество. Доступно администратору
 // @Tags         admin
 // @Produce      json
 // @Security     Bearer
-// @Param        role query string false "Роль пользователя"
+// @Param        role query string false "Роль пользователя" Enums(customer, seller, admin)
 // @Param        is_active query bool false "Статус активности"
 // @Param        search query string false "Поиск по email или имени"
-// @Param        limit query int false "Количество записей" default(20)
+// @Param        limit query int false "Количество записей (максимум 100)" default(20)
 // @Param        offset query int false "Смещение" default(0)
 // @Success      200 {object} models.UsersListResponse
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/users/list [get]
 func (h *AdminHandler) GetUsersListWithFilters(w http.ResponseWriter, r *http.Request) {
+	isActive, ok := queryBool(w, r, "is_active")
+	if !ok {
+		return
+	}
+
 	req := models.UsersListRequest{
-		Role:   r.URL.Query().Get("role"),
-		Search: r.URL.Query().Get("search"),
-	}
-
-	if v := r.URL.Query().Get("is_active"); v != "" {
-		b := v == "true"
-		req.IsActive = &b
-	}
-
-	if l := r.URL.Query().Get("limit"); l != "" {
-		if val, err := strconv.Atoi(l); err == nil && val > 0 {
-			req.Limit = val
-		}
-	}
-	if o := r.URL.Query().Get("offset"); o != "" {
-		if val, err := strconv.Atoi(o); err == nil && val >= 0 {
-			req.Offset = val
-		}
+		Role:     r.URL.Query().Get("role"),
+		Search:   r.URL.Query().Get("search"),
+		IsActive: isActive,
+		Limit:    queryInt(r, "limit"),
+		Offset:   queryInt(r, "offset"),
 	}
 
 	resp, err := h.adminService.GetUsersListWithFilters(r.Context(), &req)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondServiceError(w, r, err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, resp)
+	respondJSON(w, http.StatusOK, resp)
 }
 
 // GetUserByIDForAdmin godoc
 // @Summary      Получение детальной информации о пользователе
-// @Description  Возвращает полную информацию о пользователе по ID
+// @Description  Возвращает полную информацию о пользователе по ID. Доступно администратору
 // @Tags         admin
 // @Produce      json
 // @Security     Bearer
-// @Param        id query string true "ID пользователя"
+// @Param        id query string true "ID пользователя" Format(uuid)
 // @Success      200 {object} models.UserDetails
 // @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/users/details [get]
 func (h *AdminHandler) GetUserByIDForAdmin(w http.ResponseWriter, r *http.Request) {
-	userIDStr := r.URL.Query().Get("id")
-	if userIDStr == "" {
-		respondWithError(w, http.StatusBadRequest, "id parameter is required")
+	rawID := r.URL.Query().Get("id")
+	if rawID == "" {
+		respondError(w, http.StatusBadRequest, "id parameter is required")
 		return
 	}
-
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.Parse(rawID)
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid id format")
+		respondError(w, http.StatusBadRequest, "invalid id format")
 		return
 	}
 
 	user, err := h.adminService.GetUserByIDForAdmin(r.Context(), userID)
 	if err != nil {
-		status := http.StatusNotFound
-		if err.Error() == "user not found" {
-			status = http.StatusNotFound
-		}
-		respondWithError(w, status, err.Error())
+		respondServiceError(w, r, err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, user)
+	respondJSON(w, http.StatusOK, user)
 }
 
-// UpdateShopName — обновление названия магазина
-func (h *AdminHandler) UpdateShopName(w http.ResponseWriter, r *http.Request) {
-    var req struct {
-        Name string `json:"name"`
-    }
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-        respondWithError(w, http.StatusBadRequest, "invalid request body")
-        return
-    }
-
-    if req.Name == "" {
-        respondWithError(w, http.StatusBadRequest, "shop name is required")
-        return
-    }
-
-    // Получаем user_id из контекста
-    userID, ok := middleware.GetUserIDFromContext(r.Context())
-    if !ok {
-        respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-        return
-    }
-
-    // Получаем shop_id продавца
-    shopID, err := h.adminService.GetShopIDBySellerID(r.Context(), userID)
-    if err != nil || shopID == uuid.Nil {
-        respondWithError(w, http.StatusForbidden, "seller has no shop")
-        return
-    }
-
-    err = h.adminService.UpdateShopName(r.Context(), shopID, req.Name)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    // Возвращаем обновлённое название
-    shop, err := h.adminService.GetShopByID(r.Context(), shopID)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    respondWithJSON(w, http.StatusOK, map[string]string{
-        "shop_id":   shopID.String(),
-        "shop_name": shop.Name,
-    })
-}
-
-// GetShopInfo — получение информации о магазине продавца
+// GetShopInfo godoc
+// @Summary      Информация о магазине продавца
+// @Description  Возвращает магазин текущего продавца. Доступно продавцу
+// @Tags         shop
+// @Produce      json
+// @Security     Bearer
+// @Success      200 {object} models.ShopInfo
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse "У продавца нет магазина"
+// @Failure      500 {object} ErrorResponse
+// @Router       /admin/shop [get]
 func (h *AdminHandler) GetShopInfo(w http.ResponseWriter, r *http.Request) {
-    log.Println("GetShopInfo: START")  
+	shopID, ok := h.sellerShopID(w, r)
+	if !ok {
+		return
+	}
 
-    userID, ok := middleware.GetUserIDFromContext(r.Context())
-    if !ok {
-        log.Println("GetShopInfo: user not authenticated")  
-        respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-        return
-    }
+	shop, err := h.adminService.GetShopByID(r.Context(), shopID)
+	if err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
 
-    log.Printf("GetShopInfo: userID=%s", userID)  
-
-    shopID, err := h.adminService.GetShopIDBySellerID(r.Context(), userID)
-    if err != nil {
-        log.Printf("GetShopInfo: GetShopIDBySellerID error: %v", err)  
-        respondWithError(w, http.StatusForbidden, "seller has no shop")
-        return
-    }
-    if shopID == uuid.Nil {
-        log.Println("GetShopInfo: shopID is nil")  
-        respondWithError(w, http.StatusForbidden, "seller has no shop")
-        return
-    }
-
-    log.Printf("GetShopInfo: shopID=%s", shopID)  
-
-    shop, err := h.adminService.GetShopByID(r.Context(), shopID)
-    if err != nil {
-        log.Printf("GetShopInfo: GetShopByID error: %v", err)  
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
-
-    log.Printf("GetShopInfo: SUCCESS shop=%+v", shop)  
-
-    respondWithJSON(w, http.StatusOK, map[string]interface{}{
-        "id":          shop.ID,
-        "name":        shop.Name,
-        "is_verified": shop.IsVerified,
-        "rating":      shop.Rating,
-    })
-}
-
-// ============================================================
-// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
-// ============================================================
-
-type ErrorResponse struct {
-	Error string `json:"error"`
-	Code  int    `json:"code,omitempty"`
-}
-
-func respondWithError(w http.ResponseWriter, code int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(ErrorResponse{
-		Error: message,
-		Code:  code,
+	respondJSON(w, http.StatusOK, models.ShopInfo{
+		ID:         shop.ID,
+		Name:       shop.Name,
+		IsVerified: shop.IsVerified,
+		Rating:     shop.Rating,
 	})
 }
 
-func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	if payload != nil {
-		json.NewEncoder(w).Encode(payload)
+// UpdateShopName godoc
+// @Summary      Изменение названия магазина
+// @Description  Меняет название магазина текущего продавца. Доступно продавцу
+// @Tags         shop
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Param        request body UpdateShopNameRequest true "Новое название"
+// @Success      200 {object} UpdateShopNameResponse
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      403 {object} ErrorResponse "У продавца нет магазина"
+// @Failure      500 {object} ErrorResponse
+// @Router       /admin/shop [put]
+func (h *AdminHandler) UpdateShopName(w http.ResponseWriter, r *http.Request) {
+	var req UpdateShopNameRequest
+	if !decodeJSON(w, r, &req) {
+		return
 	}
+
+	shopID, ok := h.sellerShopID(w, r)
+	if !ok {
+		return
+	}
+
+	if err := h.adminService.UpdateShopName(r.Context(), shopID, req.Name); err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+
+	shop, err := h.adminService.GetShopByID(r.Context(), shopID)
+	if err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, UpdateShopNameResponse{ShopID: shopID, ShopName: shop.Name})
 }
 
-// RequestShopVerification — продавец отправляет магазин на верификацию
+// RequestShopVerification godoc
+// @Summary      Заявка на верификацию магазина
+// @Description  Продавец отправляет свой магазин на проверку администратору. Доступно продавцу
+// @Tags         shop
+// @Produce      json
+// @Security     Bearer
+// @Success      200 {object} MessageResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse "У продавца нет магазина"
+// @Failure      500 {object} ErrorResponse
+// @Router       /admin/shop/request-verification [post]
 func (h *AdminHandler) RequestShopVerification(w http.ResponseWriter, r *http.Request) {
-    userID, ok := middleware.GetUserIDFromContext(r.Context())
-    if !ok {
-        respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-        return
-    }
+	userID, ok := currentUserID(w, r)
+	if !ok {
+		return
+	}
 
-    err := h.adminService.RequestShopVerification(r.Context(), userID)
-    if err != nil {
-        respondWithError(w, http.StatusInternalServerError, err.Error())
-        return
-    }
+	if err := h.adminService.RequestShopVerification(r.Context(), userID); err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
 
-    respondWithJSON(w, http.StatusOK, map[string]string{
-        "message": "Заявка на верификацию отправлена",
-    })
+	respondJSON(w, http.StatusOK, MessageResponse{Message: "Заявка на верификацию отправлена"})
+}
+
+// sellerShopID returns the shop ID of the authenticated seller or writes an error response.
+func (h *AdminHandler) sellerShopID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	userID, ok := currentUserID(w, r)
+	if !ok {
+		return uuid.Nil, false
+	}
+
+	shopID, err := h.adminService.GetShopIDBySellerID(r.Context(), userID)
+	if err != nil {
+		if errors.Is(err, service.ErrShopNotFound) {
+			respondError(w, http.StatusForbidden, "seller has no shop")
+		} else {
+			respondServiceError(w, r, err)
+		}
+		return uuid.Nil, false
+	}
+	return shopID, true
 }

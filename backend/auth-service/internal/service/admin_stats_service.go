@@ -2,76 +2,60 @@ package service
 
 import (
 	"context"
+	"fmt"
 
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 )
 
+const (
+	defaultStatsDays = 30
+	maxStatsDays     = 365
+)
+
+// AdminStatsService collects platform statistics for administrators.
 type AdminStatsService struct {
 	statsRepo *repository.AdminStatsRepository
-	cfg       *config.Config
 }
 
-func NewAdminStatsService(statsRepo *repository.AdminStatsRepository, cfg *config.Config) *AdminStatsService {
-	return &AdminStatsService{
-		statsRepo: statsRepo,
-		cfg:       cfg,
-	}
+// NewAdminStatsService creates a new AdminStatsService.
+func NewAdminStatsService(statsRepo *repository.AdminStatsRepository) *AdminStatsService {
+	return &AdminStatsService{statsRepo: statsRepo}
 }
 
-// GetAdminStats — получает общую статистику для администратора
+// GetAdminStats aggregates users, shops, orders, products and categories statistics.
 func (s *AdminStatsService) GetAdminStats(ctx context.Context) (*models.AdminStats, error) {
-	stats := &models.AdminStats{
-		UsersByRole:    make(map[string]int64),
-		OrdersByStatus: make(map[string]int64),
+	var (
+		stats models.AdminStats
+		err   error
+	)
+
+	if stats.TotalUsers, stats.UsersByRole, err = s.statsRepo.GetUserStats(ctx); err != nil {
+		return nil, fmt.Errorf("user stats: %w", err)
+	}
+	if stats.TotalShops, stats.VerifiedShops, err = s.statsRepo.GetShopStats(ctx); err != nil {
+		return nil, fmt.Errorf("shop stats: %w", err)
+	}
+	if stats.TotalOrders, stats.OrdersByStatus, stats.TotalRevenue, stats.PlatformRevenue, err = s.statsRepo.GetOrderStats(ctx); err != nil {
+		return nil, fmt.Errorf("order stats: %w", err)
+	}
+	if stats.TotalProducts, stats.ActiveProducts, err = s.statsRepo.GetProductStats(ctx); err != nil {
+		return nil, fmt.Errorf("product stats: %w", err)
+	}
+	if stats.TotalCategories, err = s.statsRepo.GetCategoryStats(ctx); err != nil {
+		return nil, fmt.Errorf("category stats: %w", err)
 	}
 
-	// 1. Статистика по пользователям
-	totalUsers, byRole, err := s.statsRepo.GetUserStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stats.TotalUsers = totalUsers
-	stats.UsersByRole = byRole
-
-	// 2. Статистика по магазинам
-	totalShops, verifiedShops, err := s.statsRepo.GetShopStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stats.TotalShops = totalShops
-	stats.VerifiedShops = verifiedShops
-
-	// 3. Статистика по заказам
-	totalOrders, byStatus, revenue, platformRevenue, err := s.statsRepo.GetOrderStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stats.TotalOrders = totalOrders
-	stats.OrdersByStatus = byStatus
-	stats.TotalRevenue = revenue
-	stats.PlatformRevenue = platformRevenue
-
-	// 4. Статистика по товарам
-	totalProducts, activeProducts, err := s.statsRepo.GetProductStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stats.TotalProducts = totalProducts
-	stats.ActiveProducts = activeProducts
-
-	// 5. Статистика по категориям
-	totalCategories, err := s.statsRepo.GetCategoryStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stats.TotalCategories = totalCategories
-
-	return stats, nil
+	return &stats, nil
 }
 
-// GetDailyStats — получает дневную статистику для графиков
-func (s *AdminStatsService) GetDailyStats(ctx context.Context, days int) ([]repository.DailyStat, error) {
+// GetDailyStats returns orders and revenue per day for the last N days.
+func (s *AdminStatsService) GetDailyStats(ctx context.Context, days int) ([]models.DailyStat, error) {
+	if days <= 0 {
+		days = defaultStatsDays
+	}
+	if days > maxStatsDays {
+		days = maxStatsDays
+	}
 	return s.statsRepo.GetDailyStats(ctx, days)
 }
