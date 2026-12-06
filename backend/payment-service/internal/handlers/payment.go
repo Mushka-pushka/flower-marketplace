@@ -1,236 +1,134 @@
 package handlers
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/service"
-
-	"github.com/google/uuid"
 )
 
+// PaymentHandler serves the payment endpoints.
 type PaymentHandler struct {
-	paymentService *service.PaymentService
+	payments *service.PaymentService
 }
 
-func NewPaymentHandler(paymentService *service.PaymentService) *PaymentHandler {
-	return &PaymentHandler{paymentService: paymentService}
+// NewPaymentHandler creates a PaymentHandler.
+func NewPaymentHandler(payments *service.PaymentService) *PaymentHandler {
+	return &PaymentHandler{payments: payments}
 }
 
 // CreatePayment godoc
-// @Summary      Создание платежа
-// @Description  Создаёт новый платеж для заказа
+// @Summary      Начало оплаты заказа
+// @Description  Создаёт платёж по заказу текущего пользователя; сумма берётся из заказа. Для card возвращается платёж pending, его нужно оплатить через POST /payments/{id}/pay. Для cash (оплата при получении) платёж принимается сразу. Повторный вызов возвращает уже созданный платёж (200).
 // @Tags         payments
 // @Accept       json
 // @Produce      json
 // @Security     Bearer
-// @Param        request body models.CreatePaymentRequest true "Данные платежа"
+// @Param        request body models.CreatePaymentRequest true "Заказ и способ оплаты"
+// @Success      200 {object} models.Payment "Платёж уже существует"
 // @Success      201 {object} models.Payment
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
-// @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
-// @Failure      500 {object} ErrorResponse
+// @Failure      409 {object} ErrorResponse
+// @Failure      503 {object} ErrorResponse
 // @Router       /payments [post]
 func (h *PaymentHandler) CreatePayment(w http.ResponseWriter, r *http.Request) {
 	var req models.CreatePaymentRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
-
-	// Проверяем, что пользователь авторизован
-	userIDStr := r.Header.Get("X-User-ID")
-	if userIDStr == "" {
-		respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-		return
-	}
-
-	userID, err := uuid.Parse(userIDStr)
+	payment, created, err := h.payments.CreatePayment(r.Context(), actorFrom(r), req)
 	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "invalid user id")
+		writeServiceError(w, r, err)
 		return
 	}
-
-	ctx := context.WithValue(r.Context(), "user_id", userID)
-
-	// Проверяем, что платеж принадлежит пользователю
-	order, err := h.paymentService.GetOrderByID(ctx, req.OrderID)
-	if err != nil {
-		respondWithError(w, http.StatusNotFound, "order not found")
-		return
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
 	}
-
-	if order.CustomerID != userID {
-		respondWithError(w, http.StatusForbidden, "you can only pay for your own orders")
-		return
-	}
-
-	payment, err := h.paymentService.CreatePayment(ctx, &req)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	respondWithJSON(w, http.StatusCreated, payment)
+	respondJSON(w, status, payment)
 }
 
-// GetPaymentStatus godoc
-// @Summary      Получение статуса платежа
-// @Description  Возвращает статус платежа по ID
+// Pay godoc
+// @Summary      Оплата картой
+// @Description  Списывает сумму платежа с карты через платёжный шлюз (песочница). Отказ банка возвращается как обычный ответ 200 с полями failure_code и failure_message; после трёх отказов платёж получает статус failed. Неверные данные карты дают 400 и не считаются попыткой. Данные карты не сохраняются. Тестовые карты: 4242 4242 4242 4242 (успех), 4000 0000 0000 0002 (отказ), 4000 0000 0000 9995 (нет средств).
 // @Tags         payments
+// @Accept       json
 // @Produce      json
 // @Security     Bearer
-// @Param        id query string true "ID платежа"
+// @Param        id path string true "ID платежа" format(uuid)
+// @Param        request body models.PayRequest true "Данные карты"
 // @Success      200 {object} models.Payment
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
-// @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
-// @Failure      500 {object} ErrorResponse
-// @Router       /payments [get]
-func (h *PaymentHandler) GetPaymentStatus(w http.ResponseWriter, r *http.Request) {
-	idStr := r.URL.Query().Get("id")
-	if idStr == "" {
-		respondWithError(w, http.StatusBadRequest, "id parameter is required")
+// @Failure      409 {object} ErrorResponse
+// @Failure      503 {object} ErrorResponse
+// @Router       /payments/{id}/pay [post]
+func (h *PaymentHandler) Pay(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
 		return
 	}
-
-	id, err := uuid.Parse(idStr)
+	var req models.PayRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	payment, err := h.payments.Pay(r.Context(), actorFrom(r), id, req)
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid id format")
+		writeServiceError(w, r, err)
 		return
 	}
-
-	// Проверяем, что пользователь авторизован
-	userIDStr := r.Header.Get("X-User-ID")
-	if userIDStr == "" {
-		respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-		return
-	}
-
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "invalid user id")
-		return
-	}
-
-	payment, err := h.paymentService.GetPaymentStatus(r.Context(), id)
-	if err != nil {
-		status := http.StatusNotFound
-		if err.Error() == "payment not found" {
-			status = http.StatusNotFound
-		}
-		respondWithError(w, status, err.Error())
-		return
-	}
-
-	// Проверяем, что платеж принадлежит пользователю
-	order, err := h.paymentService.GetOrderByID(r.Context(), payment.OrderID)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	role := r.Header.Get("X-User-Role")
-	if role != "admin" && order.CustomerID != userID {
-		respondWithError(w, http.StatusForbidden, "you can only view your own payments")
-		return
-	}
-
-	respondWithJSON(w, http.StatusOK, payment)
+	respondJSON(w, http.StatusOK, payment)
 }
 
-// GetPaymentByOrderID godoc
-// @Summary      Получение платежа по ID заказа
-// @Description  Возвращает платеж по ID заказа
+// GetPayment godoc
+// @Summary      Получение платежа
+// @Description  Доступен покупателю платежа и администратору; для остальных 404
 // @Tags         payments
 // @Produce      json
 // @Security     Bearer
-// @Param        order_id query string true "ID заказа"
+// @Param        id path string true "ID платежа" format(uuid)
 // @Success      200 {object} models.Payment
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
-// @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
-// @Failure      500 {object} ErrorResponse
-// @Router       /payments/order [get]
-func (h *PaymentHandler) GetPaymentByOrderID(w http.ResponseWriter, r *http.Request) {
-	orderIDStr := r.URL.Query().Get("order_id")
-	if orderIDStr == "" {
-		respondWithError(w, http.StatusBadRequest, "order_id parameter is required")
+// @Router       /payments/{id} [get]
+func (h *PaymentHandler) GetPayment(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
 		return
 	}
-
-	orderID, err := uuid.Parse(orderIDStr)
+	payment, err := h.payments.GetPayment(r.Context(), actorFrom(r), id)
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "invalid order_id format")
+		writeServiceError(w, r, err)
 		return
 	}
-
-	// Проверяем, что пользователь авторизован
-	userIDStr := r.Header.Get("X-User-ID")
-	if userIDStr == "" {
-		respondWithError(w, http.StatusUnauthorized, "user not authenticated")
-		return
-	}
-
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "invalid user id")
-		return
-	}
-
-	payment, err := h.paymentService.GetPaymentByOrderID(r.Context(), orderID)
-	if err != nil {
-		status := http.StatusNotFound
-		if err.Error() == "payment not found" {
-			status = http.StatusNotFound
-		}
-		respondWithError(w, status, err.Error())
-		return
-	}
-
-	// Проверяем, что платеж принадлежит пользователю
-	order, err := h.paymentService.GetOrderByID(r.Context(), payment.OrderID)
-	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	role := r.Header.Get("X-User-Role")
-	if role != "admin" && order.CustomerID != userID {
-		respondWithError(w, http.StatusForbidden, "you can only view your own payments")
-		return
-	}
-
-	respondWithJSON(w, http.StatusOK, payment)
+	respondJSON(w, http.StatusOK, payment)
 }
 
-// ============================================================
-// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
-// ============================================================
-
-type ErrorResponse struct {
-	Error string `json:"error"`
-	Code  int    `json:"code,omitempty"`
-}
-
-func respondWithError(w http.ResponseWriter, code int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(ErrorResponse{
-		Error: message,
-		Code:  code,
-	})
-}
-
-func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	if payload != nil {
-		json.NewEncoder(w).Encode(payload)
+// GetPaymentByOrder godoc
+// @Summary      Платёж по заказу
+// @Description  Возвращает актуальный платёж заказа (открытый или успешный, иначе последний). Доступен покупателю и администратору.
+// @Tags         payments
+// @Produce      json
+// @Security     Bearer
+// @Param        orderId path string true "ID заказа" format(uuid)
+// @Success      200 {object} models.Payment
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse
+// @Router       /payments/order/{orderId} [get]
+func (h *PaymentHandler) GetPaymentByOrder(w http.ResponseWriter, r *http.Request) {
+	orderID, ok := pathUUID(w, r, "orderId")
+	if !ok {
+		return
 	}
+	payment, err := h.payments.GetPaymentByOrder(r.Context(), actorFrom(r), orderID)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, payment)
 }

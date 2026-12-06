@@ -1,58 +1,195 @@
+basePath: /api/v1
 definitions:
   handlers.ErrorResponse:
     properties:
       code:
+        example: 404
         type: integer
       error:
+        example: payment not found
         type: string
     type: object
   models.CreatePaymentRequest:
     properties:
-      amount:
-        type: number
       order_id:
+        format: uuid
         type: string
       payment_method:
-        description: card, cash, online
+        enum:
+        - card
+        - cash
+        example: card
         type: string
-    required:
-    - amount
-    - order_id
-    - payment_method
+    type: object
+  models.PayRequest:
+    properties:
+      card_number:
+        example: 4242 4242 4242 4242
+        type: string
+      cardholder_name:
+        example: IVAN PETROV
+        type: string
+      cvc:
+        example: "123"
+        type: string
+      exp_month:
+        example: 12
+        maximum: 12
+        minimum: 1
+        type: integer
+      exp_year:
+        example: 2030
+        type: integer
     type: object
   models.Payment:
     properties:
       amount:
+        example: 5000
         type: number
+      attempts:
+        type: integer
+      card_brand:
+        example: visa
+        type: string
+      card_last4:
+        example: "4242"
+        type: string
       completed_at:
         type: string
       created_at:
         type: string
+      currency:
+        example: RUB
+        type: string
+      customer_id:
+        format: uuid
+        type: string
+      expires_at:
+        type: string
+      failure_code:
+        example: insufficient_funds
+        type: string
+      failure_message:
+        type: string
       id:
+        format: uuid
         type: string
       order_id:
+        format: uuid
         type: string
       payment_method:
+        enum:
+        - card
+        - cash
         type: string
       payment_url:
+        example: /payment/checkout/6f1c1a52-0f3a-4d54-9a49-0d9f6a0c8e11
+        type: string
+      provider:
+        example: sandbox
+        type: string
+      refunded_at:
         type: string
       status:
-        description: pending, completed, failed, refunded
+        enum:
+        - pending
+        - completed
+        - failed
+        - cancelled
+        - refunded
         type: string
       transaction_id:
+        example: txn_sbx_9f2c4a1b7d3e
         type: string
       updated_at:
         type: string
     type: object
+host: localhost:8084
 info:
   contact: {}
+  description: 'Платежи по заказам через фейковый платёжный шлюз (песочница): оплата
+    картой, наличными при получении, возвраты.'
+  title: Flower Marketplace Payment Service API
+  version: "1.0"
 paths:
-  /payments:
+  /health:
     get:
-      description: Возвращает статус платежа по ID
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Проверка состояния
+      tags:
+      - system
+  /payments:
+    post:
+      consumes:
+      - application/json
+      description: Создаёт платёж по заказу текущего пользователя; сумма берётся из
+        заказа. Для card возвращается платёж pending, его нужно оплатить через POST
+        /payments/{id}/pay. Для cash (оплата при получении) платёж принимается сразу.
+        Повторный вызов возвращает уже созданный платёж (200).
+      parameters:
+      - description: Заказ и способ оплаты
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.CreatePaymentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Платёж уже существует
+          schema:
+            $ref: '#/definitions/models.Payment'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Payment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Начало оплаты заказа
+      tags:
+      - payments
+  /payments/{id}:
+    get:
+      description: Доступен покупателю платежа и администратору; для остальных 404
       parameters:
       - description: ID платежа
-        in: query
+        format: uuid
+        in: path
         name: id
         required: true
         type: string
@@ -71,39 +208,43 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
       security:
       - Bearer: []
-      summary: Получение статуса платежа
+      summary: Получение платежа
       tags:
       - payments
+  /payments/{id}/pay:
     post:
       consumes:
       - application/json
-      description: Создаёт новый платеж для заказа
+      description: 'Списывает сумму платежа с карты через платёжный шлюз (песочница).
+        Отказ банка возвращается как обычный ответ 200 с полями failure_code и failure_message;
+        после трёх отказов платёж получает статус failed. Неверные данные карты дают
+        400 и не считаются попыткой. Данные карты не сохраняются. Тестовые карты:
+        4242 4242 4242 4242 (успех), 4000 0000 0000 0002 (отказ), 4000 0000 0000 9995
+        (нет средств).'
       parameters:
-      - description: Данные платежа
+      - description: ID платежа
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Данные карты
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/models.CreatePaymentRequest'
+          $ref: '#/definitions/models.PayRequest'
       produces:
       - application/json
       responses:
-        "201":
-          description: Created
+        "200":
+          description: OK
           schema:
             $ref: '#/definitions/models.Payment'
         "400":
@@ -114,30 +255,32 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "503":
+          description: Service Unavailable
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
       - Bearer: []
-      summary: Создание платежа
+      summary: Оплата картой
       tags:
       - payments
-  /payments/order:
+  /payments/order/{orderId}:
     get:
-      description: Возвращает платеж по ID заказа
+      description: Возвращает актуальный платёж заказа (открытый или успешный, иначе
+        последний). Доступен покупателю и администратору.
       parameters:
       - description: ID заказа
-        in: query
-        name: order_id
+        format: uuid
+        in: path
+        name: orderId
         required: true
         type: string
       produces:
@@ -155,21 +298,19 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
       security:
       - Bearer: []
-      summary: Получение платежа по ID заказа
+      summary: Платёж по заказу
       tags:
       - payments
+securityDefinitions:
+  Bearer:
+    description: 'Введите: Bearer <access-token>'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

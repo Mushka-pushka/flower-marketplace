@@ -15,76 +15,45 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/payments": {
+        "/health": {
             "get": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "description": "Возвращает статус платежа по ID",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "payments"
+                    "system"
                 ],
-                "summary": "Получение статуса платежа",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID платежа",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Проверка состояния",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/models.Payment"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
-                    "400": {
-                        "description": "Bad Request",
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
-            },
+            }
+        },
+        "/payments": {
             "post": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Создаёт новый платеж для заказа",
+                "description": "Создаёт платёж по заказу текущего пользователя; сумма берётся из заказа. Для card возвращается платёж pending, его нужно оплатить через POST /payments/{id}/pay. Для cash (оплата при получении) платёж принимается сразу. Повторный вызов возвращает уже созданный платёж (200).",
                 "consumes": [
                     "application/json"
                 ],
@@ -94,10 +63,10 @@ const docTemplate = `{
                 "tags": [
                     "payments"
                 ],
-                "summary": "Создание платежа",
+                "summary": "Начало оплаты заказа",
                 "parameters": [
                     {
-                        "description": "Данные платежа",
+                        "description": "Заказ и способ оплаты",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -107,6 +76,12 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "Платёж уже существует",
+                        "schema": {
+                            "$ref": "#/definitions/models.Payment"
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
@@ -125,20 +100,20 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/handlers.ErrorResponse"
-                        }
-                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -146,27 +121,28 @@ const docTemplate = `{
                 }
             }
         },
-        "/payments/order": {
+        "/payments/order/{orderId}": {
             "get": {
                 "security": [
                     {
                         "Bearer": []
                     }
                 ],
-                "description": "Возвращает платеж по ID заказа",
+                "description": "Возвращает актуальный платёж заказа (открытый или успешный, иначе последний). Доступен покупателю и администратору.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "payments"
                 ],
-                "summary": "Получение платежа по ID заказа",
+                "summary": "Платёж по заказу",
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
                         "description": "ID заказа",
-                        "name": "order_id",
-                        "in": "query",
+                        "name": "orderId",
+                        "in": "path",
                         "required": true
                     }
                 ],
@@ -189,8 +165,120 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "403": {
-                        "description": "Forbidden",
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Доступен покупателю платежа и администратору; для остальных 404",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Получение платежа",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "ID платежа",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Payment"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/{id}/pay": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Списывает сумму платежа с карты через платёжный шлюз (песочница). Отказ банка возвращается как обычный ответ 200 с полями failure_code и failure_message; после трёх отказов платёж получает статус failed. Неверные данные карты дают 400 и не считаются попыткой. Данные карты не сохраняются. Тестовые карты: 4242 4242 4242 4242 (успех), 4000 0000 0000 0002 (отказ), 4000 0000 0000 9995 (нет средств).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Оплата картой",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "ID платежа",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Данные карты",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.PayRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Payment"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -201,8 +289,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -216,30 +310,56 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 404
                 },
                 "error": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "payment not found"
                 }
             }
         },
         "models.CreatePaymentRequest": {
             "type": "object",
-            "required": [
-                "amount",
-                "order_id",
-                "payment_method"
-            ],
             "properties": {
-                "amount": {
-                    "type": "number"
-                },
                 "order_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "payment_method": {
-                    "description": "card, cash, online",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "cash"
+                    ],
+                    "example": "card"
+                }
+            }
+        },
+        "models.PayRequest": {
+            "type": "object",
+            "properties": {
+                "card_number": {
+                    "type": "string",
+                    "example": "4242 4242 4242 4242"
+                },
+                "cardholder_name": {
+                    "type": "string",
+                    "example": "IVAN PETROV"
+                },
+                "cvc": {
+                    "type": "string",
+                    "example": "123"
+                },
+                "exp_month": {
+                    "type": "integer",
+                    "maximum": 12,
+                    "minimum": 1,
+                    "example": 12
+                },
+                "exp_year": {
+                    "type": "integer",
+                    "example": 2030
                 }
             }
         },
@@ -247,7 +367,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "amount": {
-                    "type": "number"
+                    "type": "number",
+                    "example": 5000
+                },
+                "attempts": {
+                    "type": "integer"
+                },
+                "card_brand": {
+                    "type": "string",
+                    "example": "visa"
+                },
+                "card_last4": {
+                    "type": "string",
+                    "example": "4242"
                 },
                 "completed_at": {
                     "type": "string"
@@ -255,41 +387,88 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
-                "id": {
+                "currency": {
+                    "type": "string",
+                    "example": "RUB"
+                },
+                "customer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "expires_at": {
                     "type": "string"
+                },
+                "failure_code": {
+                    "type": "string",
+                    "example": "insufficient_funds"
+                },
+                "failure_message": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "order_id": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "payment_method": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "cash"
+                    ]
                 },
                 "payment_url": {
+                    "type": "string",
+                    "example": "/payment/checkout/6f1c1a52-0f3a-4d54-9a49-0d9f6a0c8e11"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "sandbox"
+                },
+                "refunded_at": {
                     "type": "string"
                 },
                 "status": {
-                    "description": "pending, completed, failed, refunded",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "completed",
+                        "failed",
+                        "cancelled",
+                        "refunded"
+                    ]
                 },
                 "transaction_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "txn_sbx_9f2c4a1b7d3e"
                 },
                 "updated_at": {
                     "type": "string"
                 }
             }
         }
+    },
+    "securityDefinitions": {
+        "Bearer": {
+            "description": "Введите: Bearer \u003caccess-token\u003e",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        }
     }
 }`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "",
-	Host:             "",
-	BasePath:         "",
+	Version:          "1.0",
+	Host:             "localhost:8084",
+	BasePath:         "/api/v1",
 	Schemes:          []string{},
-	Title:            "",
-	Description:      "",
+	Title:            "Flower Marketplace Payment Service API",
+	Description:      "Платежи по заказам через фейковый платёжный шлюз (песочница): оплата картой, наличными при получении, возвраты.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

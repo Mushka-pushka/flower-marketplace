@@ -3,6 +3,7 @@ module github.com/Mushka-pushka/flower-marketplace/backend/payment-service
 go 1.26.4
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/joho/godotenv v1.5.1

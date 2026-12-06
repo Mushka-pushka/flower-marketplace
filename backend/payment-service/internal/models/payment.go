@@ -1,3 +1,4 @@
+// Package models contains the data types of the payment service.
 package models
 
 import (
@@ -6,29 +7,59 @@ import (
 	"github.com/google/uuid"
 )
 
-// Payment — платёж
+// Payment statuses.
+const (
+	StatusPending   = "pending"
+	StatusCompleted = "completed"
+	StatusFailed    = "failed"
+	StatusCancelled = "cancelled"
+	StatusRefunded  = "refunded"
+)
+
+// Payment methods.
+const (
+	MethodCard = "card"
+	MethodCash = "cash"
+)
+
+// CurrencyRUB is the only supported currency.
+const CurrencyRUB = "RUB"
+
+// Payment is a payment for an order. Card numbers are never stored: only the brand and the last digits.
 type Payment struct {
-	ID            uuid.UUID  `json:"id" db:"id"`
-	OrderID       uuid.UUID  `json:"order_id" db:"order_id"`
-	Amount        float64    `json:"amount" db:"amount"`
-	Status        string     `json:"status" db:"status"` // pending, completed, failed, refunded
-	PaymentMethod string     `json:"payment_method" db:"payment_method"`
-	TransactionID string     `json:"transaction_id" db:"transaction_id"`
-	PaymentURL    string     `json:"payment_url" db:"payment_url"`
-	CompletedAt   *time.Time `json:"completed_at,omitempty" db:"completed_at"`
-	CreatedAt     time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at" db:"updated_at"`
+	ID             uuid.UUID  `json:"id" format:"uuid"`
+	OrderID        uuid.UUID  `json:"order_id" format:"uuid"`
+	CustomerID     uuid.UUID  `json:"customer_id" format:"uuid"`
+	Amount         float64    `json:"amount" example:"5000"`
+	Currency       string     `json:"currency" example:"RUB"`
+	Status         string     `json:"status" enums:"pending,completed,failed,cancelled,refunded"`
+	PaymentMethod  string     `json:"payment_method" enums:"card,cash"`
+	Provider       string     `json:"provider" example:"sandbox"`
+	TransactionID  string     `json:"transaction_id,omitempty" example:"txn_sbx_9f2c4a1b7d3e"`
+	CardBrand      string     `json:"card_brand,omitempty" example:"visa"`
+	CardLast4      string     `json:"card_last4,omitempty" example:"4242"`
+	FailureCode    string     `json:"failure_code,omitempty" example:"insufficient_funds"`
+	FailureMessage string     `json:"failure_message,omitempty"`
+	Attempts       int        `json:"attempts"`
+	PaymentURL     string     `json:"payment_url,omitempty" example:"/payment/checkout/6f1c1a52-0f3a-4d54-9a49-0d9f6a0c8e11"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	CompletedAt    *time.Time `json:"completed_at,omitempty"`
+	RefundedAt     *time.Time `json:"refunded_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
-// CreatePaymentRequest — запрос на создание платежа
+// CreatePaymentRequest is the payload for starting a payment. The amount is taken from the order.
 type CreatePaymentRequest struct {
-	OrderID       uuid.UUID `json:"order_id" binding:"required"`
-	Amount        float64   `json:"amount" binding:"required,gt=0"`
-	PaymentMethod string    `json:"payment_method" binding:"required"` // card, cash, online
+	OrderID       uuid.UUID `json:"order_id" format:"uuid"`
+	PaymentMethod string    `json:"payment_method" enums:"card,cash" example:"card"`
 }
 
-// ConfirmPaymentRequest — запрос на подтверждение платежа
-type ConfirmPaymentRequest struct {
-	PaymentID uuid.UUID `json:"payment_id" binding:"required"`
-	Status    string    `json:"status" binding:"required"` // completed, failed
+// PayRequest carries the card details for a payment. They are sent to the gateway and never stored.
+type PayRequest struct {
+	CardNumber     string `json:"card_number" example:"4242 4242 4242 4242"`
+	ExpMonth       int    `json:"exp_month" minimum:"1" maximum:"12" example:"12"`
+	ExpYear        int    `json:"exp_year" example:"2030"`
+	CVC            string `json:"cvc" example:"123"`
+	CardholderName string `json:"cardholder_name,omitempty" example:"IVAN PETROV"`
 }
