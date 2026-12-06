@@ -43,7 +43,7 @@ func respondServiceError(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, service.ErrInvalidOldPassword),
 		errors.Is(err, service.ErrSelfDeactivation):
 		respondError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, service.ErrEmailTaken):
+	case errors.Is(err, service.ErrEmailTaken), errors.Is(err, service.ErrPhoneTaken):
 		respondError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrInvalidCredentials), errors.Is(err, service.ErrInvalidToken):
 		respondError(w, http.StatusUnauthorized, err.Error())

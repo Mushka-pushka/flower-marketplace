@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
@@ -77,10 +77,14 @@ func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Use
 
 // UpdateProfile updates name and phone of the user.
 func (r *UserRepository) UpdateProfile(ctx context.Context, user *models.User) error {
-	return execExpectingRow(ctx, r.db, ErrUserNotFound,
+	err := execExpectingRow(ctx, r.db, ErrUserNotFound,
 		`UPDATE users SET first_name = $1, last_name = $2, phone = $3, updated_at = $4 WHERE id = $5`,
-		user.FirstName, user.LastName, user.Phone, user.UpdatedAt, user.ID,
+		user.FirstName, user.LastName, nullIfEmpty(user.Phone), user.UpdatedAt, user.ID,
 	)
+	if pgErrorCode(err) == pgUniqueViolation {
+		return ErrPhoneExists
+	}
+	return err
 }
 
 // UpdatePassword stores a new password hash.
@@ -104,12 +108,15 @@ func insertUser(ctx context.Context, db execer, user *models.User) error {
 		INSERT INTO users (id, email, phone, password_hash, first_name, last_name, role, is_active,
 			avatar_url, shop_id, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		user.ID, user.Email, user.Phone, user.PasswordHash, user.FirstName, user.LastName,
+		user.ID, user.Email, nullIfEmpty(user.Phone), user.PasswordHash, user.FirstName, user.LastName,
 		user.Role, user.IsActive, user.AvatarURL, user.ShopID, user.CreatedAt, user.UpdatedAt,
 	)
 	if err != nil {
-		var pgErr interface{ SQLState() string }
-		if errors.As(err, &pgErr) && pgErr.SQLState() == pgUniqueViolation && strings.Contains(err.Error(), "email") {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
+			if pgErr.ConstraintName == "users_phone_key" {
+				return ErrPhoneExists
+			}
 			return ErrEmailExists
 		}
 		return fmt.Errorf("insert user: %w", err)
@@ -130,4 +137,12 @@ func scanUser(row rowScanner) (*models.User, error) {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// nullIfEmpty stores empty strings as NULL, because users.phone is UNIQUE.
+func nullIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

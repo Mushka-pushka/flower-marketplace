@@ -1,62 +1,57 @@
+// Package middleware contains HTTP middleware of the auth service.
 package middleware
 
 import (
 	"context"
-	"log" 
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
-
-	"github.com/google/uuid"
 )
 
 type contextKey string
 
 const (
-	UserKey   contextKey = "user"
+	// UserKey is the context key of the authenticated *models.User.
+	UserKey contextKey = "user"
+	// UserIDKey is the context key of the authenticated user's ID.
 	UserIDKey contextKey = "user_id"
 )
 
+// AuthMiddleware authenticates requests by their JWT access token.
 type AuthMiddleware struct {
 	authService *service.AuthService
 }
 
+// NewAuthMiddleware creates an AuthMiddleware.
 func NewAuthMiddleware(authService *service.AuthService) *AuthMiddleware {
 	return &AuthMiddleware{authService: authService}
 }
 
-// JWT — проверяет JWT-токен и добавляет пользователя в контекст
+// JWT verifies the bearer access token, loads the current user from the database
+// and stores it in the request context. Tokens are never written to logs.
 func (m *AuthMiddleware) JWT(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		log.Println("JWT middleware called")
-		authHeader := r.Header.Get("Authorization")
-		if authHeader == "" {
-			log.Println("JWT: no Authorization header")
-			http.Error(w, `{"error": "authorization header required"}`, http.StatusUnauthorized)
+		scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
+			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 
-		log.Printf("JWT: Authorization header: %s", authHeader)
-
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
-			log.Println("JWT: invalid header format")
-			http.Error(w, `{"error": "invalid authorization header format"}`, http.StatusUnauthorized)
-			return
-		}
-
-		tokenString := parts[1]
-		log.Printf("JWT: token: %s", tokenString)
-
-		user, err := m.authService.GetUserFromToken(r.Context(), tokenString)
+		user, err := m.authService.GetUserFromToken(r.Context(), token)
 		if err != nil {
-			log.Printf("JWT: GetUserFromToken error: %v", err)
-			http.Error(w, `{"error": "`+err.Error()+`"}`, http.StatusUnauthorized)
+			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
-		log.Printf("JWT: user found: %s", user.Email)
+		if !user.IsActive {
+			writeError(w, http.StatusForbidden, "account is deactivated")
+			return
+		}
 
 		ctx := context.WithValue(r.Context(), UserKey, user)
 		ctx = context.WithValue(ctx, UserIDKey, user.ID)
@@ -64,14 +59,39 @@ func (m *AuthMiddleware) JWT(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// GetUserIDFromContext — извлекает user_id из контекста
+// RequireRole allows only users with one of the given roles.
+// It must be applied inside JWT, which puts the user into the context.
+func RequireRole(roles ...string) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			user, ok := GetUserFromContext(r.Context())
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "authentication required")
+				return
+			}
+			if !slices.Contains(roles, user.Role) {
+				writeError(w, http.StatusForbidden, "insufficient permissions")
+				return
+			}
+			next(w, r)
+		}
+	}
+}
+
+// GetUserIDFromContext returns the authenticated user's ID.
 func GetUserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	userID, ok := ctx.Value(UserIDKey).(uuid.UUID)
 	return userID, ok
 }
 
-// GetUserFromContext — извлекает пользователя из контекста
+// GetUserFromContext returns the authenticated user.
 func GetUserFromContext(ctx context.Context) (*models.User, bool) {
 	user, ok := ctx.Value(UserKey).(*models.User)
 	return user, ok
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": message, "code": status})
 }

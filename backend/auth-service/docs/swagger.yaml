@@ -3,14 +3,23 @@ definitions:
   handlers.ErrorResponse:
     properties:
       code:
+        example: 400
         type: integer
       error:
+        example: invalid request body
+        type: string
+    type: object
+  handlers.MessageResponse:
+    properties:
+      message:
         type: string
     type: object
   handlers.RefreshRequest:
     properties:
       refresh_token:
         type: string
+    required:
+    - refresh_token
     type: object
   handlers.RefreshResponse:
     properties:
@@ -19,7 +28,68 @@ definitions:
       refresh_token:
         type: string
       token_type:
+        example: Bearer
         type: string
+    type: object
+  handlers.UpdateShopNameRequest:
+    properties:
+      name:
+        example: Цветочная лавка
+        maxLength: 100
+        type: string
+    required:
+    - name
+    type: object
+  handlers.UpdateShopNameResponse:
+    properties:
+      shop_id:
+        format: uuid
+        type: string
+      shop_name:
+        type: string
+    type: object
+  handlers.ValidateResponse:
+    properties:
+      role:
+        enum:
+        - customer
+        - seller
+        - admin
+        type: string
+      user_id:
+        format: uuid
+        type: string
+    type: object
+  models.AdminStats:
+    properties:
+      active_products:
+        type: integer
+      orders_by_status:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      platform_revenue:
+        type: number
+      total_categories:
+        type: integer
+      total_orders:
+        type: integer
+      total_products:
+        type: integer
+      total_revenue:
+        type: number
+      total_shops:
+        type: integer
+      total_users:
+        type: integer
+      users_by_role:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      verified_shops:
+        type: integer
     type: object
   models.ChangePasswordRequest:
     properties:
@@ -32,11 +102,23 @@ definitions:
     - new_password
     - old_password
     type: object
+  models.DailyStat:
+    properties:
+      date:
+        example: "2026-12-06"
+        type: string
+      orders_count:
+        type: integer
+      revenue:
+        type: number
+    type: object
   models.LoginRequest:
     properties:
       email:
+        example: anna@example.com
         type: string
       password:
+        example: secret123
         type: string
     required:
     - email
@@ -47,10 +129,12 @@ definitions:
       access_token:
         type: string
       expires_in:
+        example: 900
         type: integer
       refresh_token:
         type: string
       token_type:
+        example: Bearer
         type: string
       user:
         $ref: '#/definitions/models.UserResponse'
@@ -58,17 +142,27 @@ definitions:
   models.RegisterRequest:
     properties:
       email:
+        example: anna@example.com
         type: string
       first_name:
+        example: Anna
         type: string
       last_name:
+        example: Ivanova
         type: string
       password:
+        example: secret123
         minLength: 6
         type: string
       phone:
+        example: "+375291234567"
         type: string
       role:
+        default: customer
+        enum:
+        - customer
+        - seller
+        example: customer
         type: string
     required:
     - email
@@ -95,15 +189,18 @@ definitions:
       shop_description:
         type: string
       shop_id:
+        format: uuid
         type: string
       shop_name:
         type: string
       user_id:
+        format: uuid
         type: string
     type: object
   models.ShopInfo:
     properties:
       id:
+        format: uuid
         type: string
       is_verified:
         type: boolean
@@ -115,10 +212,13 @@ definitions:
   models.UpdateProfileRequest:
     properties:
       first_name:
+        example: Anna
         type: string
       last_name:
+        example: Ivanova
         type: string
       phone:
+        example: "+375291234567"
         type: string
     type: object
   models.UpdateUserStatusRequest:
@@ -126,9 +226,35 @@ definitions:
       is_active:
         type: boolean
       user_id:
+        format: uuid
         type: string
     required:
     - user_id
+    type: object
+  models.User:
+    properties:
+      avatar_url:
+        type: string
+      created_at:
+        type: string
+      email:
+        type: string
+      first_name:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_name:
+        type: string
+      phone:
+        type: string
+      role:
+        type: string
+      shop_id:
+        type: string
+      updated_at:
+        type: string
     type: object
   models.UserDetails:
     properties:
@@ -139,6 +265,7 @@ definitions:
       first_name:
         type: string
       id:
+        format: uuid
         type: string
       is_active:
         type: boolean
@@ -147,6 +274,10 @@ definitions:
       phone:
         type: string
       role:
+        enum:
+        - customer
+        - seller
+        - admin
         type: string
       shop:
         $ref: '#/definitions/models.ShopInfo'
@@ -155,6 +286,9 @@ definitions:
     type: object
   models.UserResponse:
     properties:
+      avatar_url:
+        example: /uploads/avatars/photo.png
+        type: string
       created_at:
         type: string
       email:
@@ -162,6 +296,7 @@ definitions:
       first_name:
         type: string
       id:
+        format: uuid
         type: string
       is_active:
         type: boolean
@@ -170,6 +305,13 @@ definitions:
       phone:
         type: string
       role:
+        enum:
+        - customer
+        - seller
+        - admin
+        type: string
+      shop_id:
+        format: uuid
         type: string
     type: object
   models.UsersListResponse:
@@ -190,9 +332,10 @@ definitions:
   models.VerifySellerRequest:
     properties:
       shop_id:
+        format: uuid
         type: string
       verify:
-        description: true — подтвердить, false — отклонить
+        description: true to approve, false to reject
         type: boolean
     required:
     - shop_id
@@ -209,7 +352,8 @@ info:
 paths:
   /admin/sellers:
     get:
-      description: Возвращает список всех продавцов с фильтром по верификации
+      description: Возвращает список всех продавцов с фильтром по верификации. Доступно
+        администратору
       parameters:
       - description: Фильтр по верификации
         in: query
@@ -224,6 +368,18 @@ paths:
             items:
               $ref: '#/definitions/models.SellerWithUser'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -237,7 +393,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: Подтверждает или отклоняет продавца
+      description: Подтверждает или отклоняет магазин продавца. Доступно администратору
       parameters:
       - description: Данные для верификации
         in: body
@@ -251,11 +407,21 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/handlers.MessageResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Магазин не найден
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "500":
@@ -267,11 +433,174 @@ paths:
       summary: Верификация продавца
       tags:
       - admin
+  /admin/shop:
+    get:
+      description: Возвращает магазин текущего продавца. Доступно продавцу
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.ShopInfo'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: У продавца нет магазина
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Информация о магазине продавца
+      tags:
+      - shop
+    put:
+      consumes:
+      - application/json
+      description: Меняет название магазина текущего продавца. Доступно продавцу
+      parameters:
+      - description: Новое название
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.UpdateShopNameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.UpdateShopNameResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: У продавца нет магазина
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Изменение названия магазина
+      tags:
+      - shop
+  /admin/shop/request-verification:
+    post:
+      description: Продавец отправляет свой магазин на проверку администратору. Доступно
+        продавцу
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.MessageResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: У продавца нет магазина
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Заявка на верификацию магазина
+      tags:
+      - shop
+  /admin/stats:
+    get:
+      description: Возвращает количество пользователей, магазинов, заказов, товаров
+        и категорий, а также выручку. Доступно администратору
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.AdminStats'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Общая статистика платформы
+      tags:
+      - admin
+  /admin/stats/daily:
+    get:
+      description: Возвращает количество заказов и выручку по дням за последние N
+        дней (для графиков). Доступно администратору
+      parameters:
+      - default: 30
+        description: Количество дней (максимум 365)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.DailyStat'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Статистика заказов по дням
+      tags:
+      - admin
   /admin/users:
     get:
-      description: Возвращает список пользователей с фильтрацией по роли и статусу
+      description: Возвращает список пользователей с фильтрацией по роли и статусу.
+        Доступно администратору
       parameters:
       - description: Роль пользователя
+        enum:
+        - customer
+        - seller
+        - admin
         in: query
         name: role
         type: string
@@ -280,7 +609,7 @@ paths:
         name: is_active
         type: boolean
       - default: 20
-        description: Количество записей
+        description: Количество записей (максимум 100)
         in: query
         name: limit
         type: integer
@@ -296,8 +625,20 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.UserResponse'
+              $ref: '#/definitions/models.User'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -309,9 +650,10 @@ paths:
       - admin
   /admin/users/details:
     get:
-      description: Возвращает полную информацию о пользователе по ID
+      description: Возвращает полную информацию о пользователе по ID. Доступно администратору
       parameters:
       - description: ID пользователя
+        format: uuid
         in: query
         name: id
         required: true
@@ -325,6 +667,14 @@ paths:
             $ref: '#/definitions/models.UserDetails'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "404":
@@ -342,10 +692,14 @@ paths:
       - admin
   /admin/users/list:
     get:
-      description: Возвращает список пользователей с фильтрацией по роли, статусу
-        и поиску
+      description: Возвращает страницу пользователей с фильтрацией по роли, статусу
+        и поиску, а также общее количество. Доступно администратору
       parameters:
       - description: Роль пользователя
+        enum:
+        - customer
+        - seller
+        - admin
         in: query
         name: role
         type: string
@@ -358,7 +712,7 @@ paths:
         name: search
         type: string
       - default: 20
-        description: Количество записей
+        description: Количество записей (максимум 100)
         in: query
         name: limit
         type: integer
@@ -374,6 +728,18 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.UsersListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -387,7 +753,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Изменяет статус пользователя (активен/заблокирован)
+      description: Изменяет статус пользователя (активен/заблокирован). Администратор
+        не может заблокировать себя. Доступно администратору
       parameters:
       - description: Данные для обновления
         in: body
@@ -401,11 +768,21 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/handlers.MessageResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Пользователь не найден
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "500":
@@ -417,6 +794,46 @@ paths:
       summary: Блокировка/разблокировка пользователя
       tags:
       - admin
+  /auth/avatar:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Загружает изображение (JPEG, PNG, GIF или WebP, до 5 МБ) и заменяет
+        текущий аватар. Тип файла определяется по содержимому
+      parameters:
+      - description: Файл изображения
+        in: formData
+        name: avatar
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.UserResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Файл слишком большой
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Загрузка аватара
+      tags:
+      - profile
   /auth/login:
     post:
       consumes:
@@ -436,8 +853,20 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.LoginResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "401":
-          description: Unauthorized
+          description: Неверный email или пароль
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Аккаунт заблокирован
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       summary: Вход в систему
@@ -480,15 +909,17 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/handlers.MessageResponse'
         "400":
           description: Bad Request
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:
@@ -500,7 +931,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: Изменяет имя, фамилию и телефон пользователя
+      description: Изменяет имя, фамилию и телефон пользователя. Пустые поля не изменяются
       parameters:
       - description: Данные для обновления
         in: body
@@ -523,6 +954,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
       security:
       - Bearer: []
       summary: Обновление профиля пользователя
@@ -532,7 +967,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Обновляет access и refresh токены
+      description: Обменивает действующий refresh-токен на новую пару access и refresh
+        токенов
       parameters:
       - description: Refresh токен
         in: body
@@ -555,6 +991,14 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Аккаунт заблокирован
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
       summary: Обновление JWT-токенов
       tags:
       - auth
@@ -562,7 +1006,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Создаёт нового пользователя с ролью customer или seller
+      description: Создаёт нового пользователя с ролью customer или seller. Для продавца
+        автоматически создаётся магазин
       parameters:
       - description: Данные для регистрации
         in: body
@@ -581,23 +1026,34 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Email уже зарегистрирован
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
       summary: Регистрация нового пользователя
       tags:
       - auth
   /auth/validate:
     post:
-      description: Проверяет валидность JWT-токена и возвращает user_id
+      description: Проверяет access-токен и активность аккаунта, возвращает user_id
+        и роль. Используется другими сервисами
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/handlers.ValidateResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Аккаунт заблокирован
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:

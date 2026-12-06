@@ -116,10 +116,14 @@ func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest)
 
 // createUserError converts repository errors raised while creating a user.
 func createUserError(err error) error {
-	if errors.Is(err, repository.ErrEmailExists) {
+	switch {
+	case errors.Is(err, repository.ErrEmailExists):
 		return ErrEmailTaken
+	case errors.Is(err, repository.ErrPhoneExists):
+		return ErrPhoneTaken
+	default:
+		return fmt.Errorf("create user: %w", err)
 	}
-	return fmt.Errorf("create user: %w", err)
 }
 
 // defaultShopName builds the initial shop name from the owner's name.
@@ -234,6 +238,9 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID uuid.UUID, req *
 	user.UpdatedAt = time.Now()
 
 	if err := s.userRepo.UpdateProfile(ctx, user); err != nil {
+		if errors.Is(err, repository.ErrPhoneExists) {
+			return nil, ErrPhoneTaken
+		}
 		return nil, fmt.Errorf("update profile: %w", err)
 	}
 	return user, nil

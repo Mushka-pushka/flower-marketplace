@@ -18,6 +18,7 @@ var (
 	ErrInvalidOldPassword = errors.New("invalid old password")
 	ErrInvalidToken       = errors.New("invalid token")
 	ErrSelfDeactivation   = errors.New("you cannot deactivate your own account")
+	ErrPhoneTaken         = errors.New("phone number already registered")
 
 	// Re-exported so handlers do not import the repository package.
 	ErrUserNotFound = repository.ErrUserNotFound

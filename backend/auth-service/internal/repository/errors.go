@@ -8,4 +8,5 @@ var (
 	ErrUserNotFound = errors.New("user not found")
 	ErrShopNotFound = errors.New("shop not found")
 	ErrEmailExists  = errors.New("email already exists")
+	ErrPhoneExists  = errors.New("phone already exists")
 )
