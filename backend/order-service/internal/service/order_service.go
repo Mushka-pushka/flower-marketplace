@@ -247,7 +247,6 @@ func (s *OrderService) CancelOrder(ctx context.Context, actor Actor, orderID uui
 	// Only the request that won the status transition gets here, so stock is restored once.
 	s.releaseStock(ctx, orderID)
 	s.publishCancelled(ctx, order)
-	s.publishStatus(ctx, orderID, models.StatusCancelled)
 	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusCancelled, "order_status_changed")
 	return nil
 }
@@ -293,7 +292,6 @@ func (s *OrderService) UpdateStatusBySeller(ctx context.Context, sellerID, order
 		return err
 	}
 
-	s.publishStatus(ctx, orderID, next)
 	s.notifyCustomer(ctx, order.CustomerID, orderID, next, "order_status_changed")
 	return nil
 }
@@ -315,7 +313,6 @@ func (s *OrderService) MarkPaid(ctx context.Context, orderID uuid.UUID) error {
 		return err
 	}
 
-	s.publishStatus(ctx, orderID, models.StatusPaid)
 	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusPaid, "order_status_changed")
 	return nil
 }
@@ -426,6 +423,19 @@ func resolveShop(ctx context.Context, orders *repository.OrderRepository, seller
 		return uuid.Nil, forbidden("seller has no shop")
 	}
 	return shopID, err
+}
+
+// GetOrderSummary returns the order data other services need. Callers authenticate
+// with the internal token, so no per-user access check is made.
+func (s *OrderService) GetOrderSummary(ctx context.Context, id uuid.UUID) (*models.OrderSummary, error) {
+	order, err := s.getOrder(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &models.OrderSummary{
+		ID: order.ID, CustomerID: order.CustomerID, ShopID: order.ShopID,
+		TotalAmount: order.TotalAmount, CurrentStatus: order.CurrentStatus,
+	}, nil
 }
 
 // Amounts are computed in cents to avoid floating point drift and stored with two decimals.

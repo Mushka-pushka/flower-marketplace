@@ -3,6 +3,7 @@ package middleware
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -27,14 +28,15 @@ const (
 	roleKey
 )
 
-// Authenticator verifies access tokens issued by the auth service.
+// Authenticator verifies access tokens issued by the auth service and internal service tokens.
 type Authenticator struct {
-	jwtSecret []byte
+	jwtSecret     []byte
+	internalToken []byte
 }
 
 // NewAuthenticator creates an Authenticator.
-func NewAuthenticator(jwtSecret string) *Authenticator {
-	return &Authenticator{jwtSecret: []byte(jwtSecret)}
+func NewAuthenticator(jwtSecret, internalToken string) *Authenticator {
+	return &Authenticator{jwtSecret: []byte(jwtSecret), internalToken: []byte(internalToken)}
 }
 
 // Required allows only requests with a valid access token and stores the user ID and role
@@ -61,6 +63,18 @@ func (a *Authenticator) RequireRole(next http.HandlerFunc, roles ...string) http
 		}
 		next(w, r)
 	})
+}
+
+// InternalOnly allows only calls from other services that present the shared internal token.
+func (a *Authenticator) InternalOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := []byte(r.Header.Get("X-Internal-Token"))
+		if len(a.internalToken) == 0 || subtle.ConstantTimeCompare(token, a.internalToken) != 1 {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		next(w, r)
+	}
 }
 
 // UserIDFromContext returns the authenticated user's ID.

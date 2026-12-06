@@ -117,3 +117,12 @@ type OrderWithCustomer struct {
 	CustomerEmail     string `json:"customer_email"`
 	ProductNames      string `json:"product_names"`
 }
+
+// OrderSummary is the order data other services need; it is served by the internal API.
+type OrderSummary struct {
+	ID            uuid.UUID `json:"id" format:"uuid"`
+	CustomerID    uuid.UUID `json:"customer_id" format:"uuid"`
+	ShopID        uuid.UUID `json:"shop_id" format:"uuid"`
+	TotalAmount   float64   `json:"total_amount" example:"5000"`
+	CurrentStatus string    `json:"current_status" example:"pending"`
+}

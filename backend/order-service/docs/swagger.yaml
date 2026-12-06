@@ -181,6 +181,24 @@ definitions:
       status:
         type: string
     type: object
+  models.OrderSummary:
+    properties:
+      current_status:
+        example: pending
+        type: string
+      customer_id:
+        format: uuid
+        type: string
+      id:
+        format: uuid
+        type: string
+      shop_id:
+        format: uuid
+        type: string
+      total_amount:
+        example: 5000
+        type: number
+    type: object
   models.OrderWithCustomer:
     properties:
       comment:
@@ -441,6 +459,44 @@ paths:
       summary: Проверка состояния
       tags:
       - system
+  /internal/orders/{id}:
+    get:
+      description: Возвращает покупателя, магазин, сумму и статус заказа. Только для
+        сервисов (X-Internal-Token).
+      parameters:
+      - description: Внутренний токен
+        in: header
+        name: X-Internal-Token
+        required: true
+        type: string
+      - description: ID заказа
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.OrderSummary'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Данные заказа для сервисов (внутренний)
+      tags:
+      - internal
   /orders:
     get:
       description: Возвращает заказы текущего пользователя, новые первыми (не более

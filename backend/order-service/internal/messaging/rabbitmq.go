@@ -13,24 +13,22 @@ import (
 
 // Queues used by the order service.
 const (
-	QueueOrderCreated       = "order.created"
-	QueueOrderCancelled     = "order.cancelled"
-	QueueOrderStatusChanged = "order.status_changed"
-	QueuePaymentCompleted   = "order.payment_completed"
-	QueueEmail              = "notification.email"
+	QueueOrderCreated     = "order.created"
+	QueueOrderCancelled   = "order.cancelled"
+	QueuePaymentCompleted = "order.payment_completed"
+	QueueEmail            = "notification.email"
 )
 
 // Event names stored in OrderEvent.Event.
 const (
-	EventOrderCreated       = "order.created"
-	EventOrderCancelled     = "order.cancelled"
-	EventOrderStatusChanged = "order.status_changed"
+	EventOrderCreated   = "order.created"
+	EventOrderCancelled = "order.cancelled"
 )
 
 // DeclareQueues declares the durable queues used by the order service.
 func DeclareQueues(ch *amqp.Channel) error {
 	for _, name := range []string{
-		QueueOrderCreated, QueueOrderCancelled, QueueOrderStatusChanged, QueuePaymentCompleted, QueueEmail,
+		QueueOrderCreated, QueueOrderCancelled, QueuePaymentCompleted, QueueEmail,
 	} {
 		if _, err := ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
 			return fmt.Errorf("declare queue %s: %w", name, err)

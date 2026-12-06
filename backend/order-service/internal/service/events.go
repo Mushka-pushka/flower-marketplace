@@ -48,15 +48,6 @@ func (s *OrderService) publishCancelled(ctx context.Context, order *models.Order
 	})
 }
 
-func (s *OrderService) publishStatus(ctx context.Context, orderID uuid.UUID, status string) {
-	s.publish(ctx, messaging.QueueOrderStatusChanged, messaging.OrderEvent{
-		Event:     messaging.EventOrderStatusChanged,
-		OrderID:   orderID.String(),
-		Status:    status,
-		Timestamp: time.Now().Unix(),
-	})
-}
-
 func (s *OrderService) publish(ctx context.Context, queue string, event any) {
 	ctx, cancel := sideEffectContext(ctx)
 	defer cancel()
