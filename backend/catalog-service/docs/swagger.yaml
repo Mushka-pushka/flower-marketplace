@@ -1,26 +1,57 @@
 basePath: /api/v1
 definitions:
+  handlers.CartResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/models.CartItemWithProduct'
+        type: array
+      total:
+        example: 4500
+        type: number
+    type: object
+  handlers.DecreaseStockRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/models.StockItem'
+        type: array
+    type: object
   handlers.ErrorResponse:
     properties:
       code:
+        example: 404
         type: integer
-      details:
-        type: string
       error:
+        example: product not found
         type: string
     type: object
-  models.AddFavoriteRequest:
+  handlers.SellerReviewsResponse:
     properties:
-      product_id:
-        type: string
-    required:
-    - product_id
+      has_more:
+        type: boolean
+      limit:
+        example: 20
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      reviews:
+        items:
+          $ref: '#/definitions/models.ReviewWithUser'
+        type: array
+      total:
+        example: 42
+        type: integer
     type: object
   models.AddToCartRequest:
     properties:
       product_id:
+        format: uuid
         type: string
       quantity:
+        example: 1
+        maximum: 99
         minimum: 1
         type: integer
     required:
@@ -32,85 +63,210 @@ definitions:
       score:
         type: integer
       slug:
+        example: rozy-krasnye
         type: string
       text:
+        example: Розы красные
         type: string
       type:
-        description: '"product", "category", "tag"'
+        enum:
+        - product
+        - category
+        - tag
         type: string
+    type: object
+  models.CartItemWithProduct:
+    properties:
+      created_at:
+        type: string
+      id:
+        format: uuid
+        type: string
+      product_id:
+        format: uuid
+        type: string
+      product_image:
+        type: string
+      product_name:
+        type: string
+      product_price:
+        type: number
+      quantity:
+        type: integer
+      total_price:
+        description: quantity * price
+        type: number
+      updated_at:
+        type: string
+      user_id:
+        format: uuid
+        type: string
+    type: object
+  models.Category:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        format: uuid
+        type: string
+      image_url:
+        type: string
+      name:
+        example: Розы
+        type: string
+      parent_id:
+        format: uuid
+        type: string
+      slug:
+        example: rozy
+        type: string
+      sort_order:
+        type: integer
+    type: object
+  models.CategoryWithCount:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        format: uuid
+        type: string
+      image_url:
+        type: string
+      name:
+        example: Розы
+        type: string
+      parent_id:
+        format: uuid
+        type: string
+      product_count:
+        type: integer
+      slug:
+        example: rozy
+        type: string
+      sort_order:
+        type: integer
     type: object
   models.CreateAddressRequest:
     properties:
       address:
+        example: г. Гомель, ул. Советская, 10, кв. 5
+        maxLength: 255
         type: string
       comment:
+        maxLength: 255
         type: string
       entrance:
+        maxLength: 10
         type: string
       floor:
+        maxLength: 10
         type: string
       intercom:
+        maxLength: 20
         type: string
       is_default:
         type: boolean
       name:
-        type: string
-      user_id:
+        example: Дом
+        maxLength: 100
         type: string
     required:
     - address
     - name
-    - user_id
+    type: object
+  models.CreateCategoryRequest:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      image_url:
+        maxLength: 500
+        type: string
+      name:
+        example: Розы
+        maxLength: 100
+        type: string
+      parent_id:
+        format: uuid
+        type: string
+      slug:
+        example: rozy
+        maxLength: 100
+        type: string
+      sort_order:
+        type: integer
+    required:
+    - name
+    - slug
     type: object
   models.CreateReviewRequest:
     properties:
       comment:
+        example: Цветы свежие, доставили вовремя
+        maxLength: 2000
         type: string
       order_id:
-        type: string
-      product_id:
+        format: uuid
         type: string
       rating:
+        example: 5
         maximum: 5
         minimum: 1
         type: integer
     required:
     - comment
-    - product_id
     - rating
     type: object
   models.DeliveryAddress:
     properties:
       address:
+        example: г. Гомель, ул. Советская, 10, кв. 5
         type: string
       comment:
         type: string
       created_at:
         type: string
       entrance:
+        example: "2"
         type: string
       floor:
+        example: "4"
         type: string
       id:
+        format: uuid
         type: string
       intercom:
+        example: "15"
         type: string
       is_default:
         type: boolean
       name:
+        example: Дом
         type: string
       updated_at:
         type: string
       user_id:
+        format: uuid
         type: string
+    type: object
+  models.FavoriteStatus:
+    properties:
+      is_favorite:
+        type: boolean
     type: object
   models.FavoriteWithProduct:
     properties:
       created_at:
         type: string
       id:
+        format: uuid
         type: string
       product_id:
+        format: uuid
         type: string
       product_image:
         type: string
@@ -121,28 +277,72 @@ definitions:
       product_slug:
         type: string
       user_id:
+        format: uuid
         type: string
     type: object
-  models.Review:
+  models.Product:
     properties:
-      comment:
+      category_id:
+        format: uuid
         type: string
       created_at:
         type: string
+      description:
+        type: string
       id:
+        format: uuid
         type: string
-      is_approved:
+      images:
+        items:
+          type: string
+        type: array
+      is_active:
         type: boolean
-      order_id:
+      is_featured:
+        type: boolean
+      name:
+        example: Букет из 25 красных роз
         type: string
-      product_id:
+      old_price:
+        type: number
+      packaging:
         type: string
+      price:
+        example: 89.9
+        type: number
       rating:
+        type: number
+      shop_id:
+        format: uuid
+        type: string
+      shop_name:
+        type: string
+      slug:
+        example: buket-25-krasnyh-roz
+        type: string
+      stock:
         type: integer
+      tags:
+        description: used for semantic search
+        items:
+          type: string
+        type: array
+      unit:
+        example: букет
+        type: string
       updated_at:
         type: string
-      user_id:
+      views_count:
+        type: integer
+    type: object
+  models.ReplyRequest:
+    properties:
+      text:
+        example: Спасибо за отзыв!
+        maxLength: 1000
         type: string
+    required:
+    - text
     type: object
   models.ReviewWithUser:
     properties:
@@ -151,112 +351,231 @@ definitions:
       created_at:
         type: string
       id:
+        format: uuid
         type: string
       is_approved:
         type: boolean
       order_id:
+        format: uuid
         type: string
       product_id:
+        format: uuid
         type: string
-      rating:
-        type: integer
-      updated_at:
-        type: string
-      user_email:
-        type: string
-      user_id:
-        type: string
-      user_name:
-        type: string
-    type: object
-  models.UpdateAddressRequest:
-    properties:
-      address:
-        type: string
-      comment:
-        type: string
-      entrance:
-        type: string
-      floor:
-        type: string
-      intercom:
-        type: string
-      is_default:
-        type: boolean
-      name:
-        type: string
-    type: object
-  models.UpdateCartRequest:
-    properties:
-      quantity:
-        minimum: 1
-        type: integer
-    required:
-    - quantity
-    type: object
-  models.UpdateReviewRequest:
-    properties:
-      comment:
+      product_name:
         type: string
       rating:
         maximum: 5
         minimum: 1
         type: integer
+      reply:
+        type: string
+      reply_created_at:
+        type: string
+      reply_updated_at:
+        type: string
+      shop_id:
+        format: uuid
+        type: string
+      updated_at:
+        type: string
+      user_avatar:
+        type: string
+      user_id:
+        format: uuid
+        type: string
+      user_name:
+        type: string
+    type: object
+  models.SearchResponse:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/models.Product'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      query:
+        type: string
+      sort_by:
+        type: string
+      tags_used:
+        items:
+          type: string
+        type: array
+      total:
+        type: integer
+    type: object
+  models.StockItem:
+    properties:
+      product_id:
+        format: uuid
+        type: string
+      quantity:
+        minimum: 1
+        type: integer
+    required:
+    - product_id
+    - quantity
+    type: object
+  models.UpdateAddressRequest:
+    properties:
+      address:
+        maxLength: 255
+        type: string
+      comment:
+        maxLength: 255
+        type: string
+      entrance:
+        maxLength: 10
+        type: string
+      floor:
+        maxLength: 10
+        type: string
+      intercom:
+        maxLength: 20
+        type: string
+      is_default:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+    required:
+    - address
+    - name
+    type: object
+  models.UpdateCartRequest:
+    properties:
+      quantity:
+        example: 2
+        maximum: 99
+        minimum: 1
+        type: integer
+    required:
+    - quantity
+    type: object
+  models.UpdateCategoryRequest:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      image_url:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      parent_id:
+        format: uuid
+        type: string
+      slug:
+        maxLength: 100
+        type: string
+      sort_order:
+        type: integer
+    required:
+    - name
+    - slug
+    type: object
+  models.UpdateProductRequest:
+    properties:
+      category_id:
+        format: uuid
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      is_active:
+        type: boolean
+      is_featured:
+        type: boolean
+      name:
+        maxLength: 150
+        type: string
+      old_price:
+        type: number
+      packaging:
+        maxLength: 100
+        type: string
+      price:
+        minimum: 0.01
+        type: number
+      stock:
+        minimum: 0
+        type: integer
+      tags:
+        items:
+          type: string
+        type: array
+      unit:
+        maxLength: 20
+        type: string
+    type: object
+  models.UpdateReviewRequest:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      rating:
+        maximum: 5
+        minimum: 1
+        type: integer
+    required:
+    - comment
+    - rating
     type: object
 host: localhost:8082
 info:
   contact: {}
-  description: Сервис управления товарами, категориями и поиском
+  description: 'Каталог: товары, поиск, категории, корзина, избранное, адреса доставки
+    и отзывы'
   title: Flower Marketplace Catalog Service API
   version: "1.0"
 paths:
-  /admin/reviews/approve:
-    put:
-      description: Администратор одобряет отзыв для публикации
-      parameters:
-      - description: ID отзыва
-        in: query
-        name: id
-        required: true
-        type: string
+  /admin/categories:
+    get:
+      produces:
+      - application/json
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
+            items:
+              $ref: '#/definitions/models.CategoryWithCount'
+            type: array
         "401":
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Одобрение отзыва (админ)
+      security:
+      - Bearer: []
+      summary: Список категорий (админ)
       tags:
-      - admin
-  /catalog/addresses:
-    delete:
-      description: Удаляет адрес пользователя
+      - admin-categories
+    post:
+      consumes:
+      - application/json
       parameters:
-      - description: ID адреса
-        in: query
-        name: id
+      - description: Данные категории
+        in: body
+        name: request
         required: true
-        type: string
+        schema:
+          $ref: '#/definitions/models.CreateCategoryRequest'
+      produces:
+      - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/models.Category'
         "400":
           description: Bad Request
           schema:
@@ -269,15 +588,141 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Удаление адреса доставки
+      security:
+      - Bearer: []
+      summary: Создание категории (админ)
       tags:
-      - addresses
+      - admin-categories
+  /admin/categories/{id}:
+    delete:
+      description: Удаляет категорию без товаров и подкатегорий
+      parameters:
+      - description: ID категории
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удаление категории (админ)
+      tags:
+      - admin-categories
     get:
-      description: Возвращает все адреса доставки текущего пользователя
+      parameters:
+      - description: ID категории
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Категория по ID (админ)
+      tags:
+      - admin-categories
+    put:
+      consumes:
+      - application/json
+      description: Заменяет все редактируемые поля категории
+      parameters:
+      - description: ID категории
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Данные категории
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Category'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Изменение категории (админ)
+      tags:
+      - admin-categories
+  /catalog/addresses:
+    get:
+      description: Адрес по умолчанию идёт первым
       produces:
       - application/json
       responses:
@@ -291,17 +736,16 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Получение адресов пользователя
+      security:
+      - Bearer: []
+      summary: Адреса доставки пользователя
       tags:
       - addresses
     post:
       consumes:
       - application/json
-      description: Добавляет новый адрес для пользователя
+      description: Владелец определяется по токену. Первый адрес пользователя автоматически
+        становится основным.
       parameters:
       - description: Данные адреса
         in: body
@@ -324,24 +768,52 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+      security:
+      - Bearer: []
+      summary: Создание адреса доставки
+      tags:
+      - addresses
+  /catalog/addresses/{id}:
+    delete:
+      parameters:
+      - description: ID адреса
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Создание адреса доставки
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удаление адреса доставки
       tags:
       - addresses
     put:
       consumes:
       - application/json
-      description: Изменяет данные существующего адреса
+      description: Заменяет все поля адреса пользователя
       parameters:
       - description: ID адреса
-        in: query
+        format: uuid
+        in: path
         name: id
         required: true
         type: string
-      - description: Новые данные
+      - description: Данные адреса
         in: body
         name: request
         required: true
@@ -362,33 +834,27 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Обновление адреса доставки
+      security:
+      - Bearer: []
+      summary: Изменение адреса доставки
       tags:
       - addresses
-  /catalog/addresses/default:
-    post:
-      description: Делает выбранный адрес основным для пользователя
+  /catalog/addresses/{id}/default:
+    put:
       parameters:
       - description: ID адреса
-        in: query
+        format: uuid
+        in: path
         name: id
         required: true
         type: string
       responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
+        "204":
+          description: No Content
         "400":
           description: Bad Request
           schema:
@@ -397,28 +863,26 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Установка адреса по умолчанию
+      security:
+      - Bearer: []
+      summary: Сделать адрес основным
       tags:
       - addresses
   /catalog/autocomplete:
     get:
-      description: Возвращает подсказки по товарам, категориям и тегам
+      description: Подсказки по товарам, категориям и тегам (от 2 символов)
       parameters:
-      - description: Поисковый запрос
+      - description: Начало запроса
         in: query
         name: q
         required: true
         type: string
       - default: 10
-        description: Количество подсказок
+        description: Количество подсказок (1-20)
         in: query
         name: limit
         type: integer
@@ -431,69 +895,36 @@ paths:
             items:
               $ref: '#/definitions/models.AutocompleteSuggestion'
             type: array
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Автодополнение поиска
-      tags:
-      - catalog
-  /catalog/cart:
-    delete:
-      description: Удаляет конкретный товар из корзины пользователя
-      parameters:
-      - description: ID позиции в корзине
-        in: query
-        name: id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "400":
           description: Bad Request
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Удаление товара из корзины
+      summary: Автодополнение поиска
       tags:
-      - cart
+      - search
+  /catalog/cart:
     get:
-      description: Возвращает все товары в корзине с общей суммой
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/handlers.CartResponse'
         "401":
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Получение корзины пользователя
+      security:
+      - Bearer: []
+      summary: Корзина пользователя
       tags:
       - cart
+  /catalog/cart/items:
     post:
       consumes:
       - application/json
-      description: Увеличивает количество товара в корзине или добавляет новый
+      description: Если товар уже в корзине, количество увеличивается (не более 99)
       parameters:
       - description: Товар и количество
         in: body
@@ -501,15 +932,9 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/models.AddToCartRequest'
-      produces:
-      - application/json
       responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
+        "204":
+          description: No Content
         "400":
           description: Bad Request
           schema:
@@ -518,21 +943,49 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Добавление товара в корзину
+      security:
+      - Bearer: []
+      summary: Добавить товар в корзину
+      tags:
+      - cart
+  /catalog/cart/items/{productId}:
+    delete:
+      description: Повторное удаление не считается ошибкой
+      parameters:
+      - description: ID товара
+        format: uuid
+        in: path
+        name: productId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удалить товар из корзины
       tags:
       - cart
     put:
       consumes:
       - application/json
-      description: Изменяет количество конкретного товара в корзине
       parameters:
-      - description: ID позиции в корзине
-        in: query
-        name: id
+      - description: ID товара
+        format: uuid
+        in: path
+        name: productId
         required: true
         type: string
       - description: Новое количество
@@ -541,63 +994,47 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/models.UpdateCartRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Изменить количество товара в корзине
+      tags:
+      - cart
+  /catalog/categories:
+    get:
+      parameters:
+      - description: Добавить число товаров в каждой категории
+        in: query
+        name: with_count
+        type: boolean
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Обновление количества товара в корзине
+            items:
+              $ref: '#/definitions/models.CategoryWithCount'
+            type: array
+      summary: Список категорий
       tags:
-      - cart
+      - categories
   /catalog/favorites:
-    delete:
-      description: Удаляет товар из списка избранных
-      parameters:
-      - description: ID товара
-        in: query
-        name: product_id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Удаление товара из избранного
-      tags:
-      - favorites
     get:
-      description: Возвращает все товары, добавленные в избранное
       produces:
       - application/json
       responses:
@@ -611,33 +1048,24 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Получение списка избранных товаров
+      security:
+      - Bearer: []
+      summary: Избранные товары
       tags:
       - favorites
-    post:
-      consumes:
-      - application/json
-      description: Сохраняет товар в список избранных
+  /catalog/favorites/{productId}:
+    delete:
+      description: 'Идемпотентно: удаление отсутствующего товара не считается ошибкой'
       parameters:
       - description: ID товара
-        in: body
-        name: request
+        format: uuid
+        in: path
+        name: productId
         required: true
-        schema:
-          $ref: '#/definitions/models.AddFavoriteRequest'
-      produces:
-      - application/json
+        type: string
       responses:
-        "201":
-          description: Created
-          schema:
-            additionalProperties:
-              type: string
-            type: object
+        "204":
+          description: No Content
         "400":
           description: Bad Request
           schema:
@@ -646,24 +1074,17 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Добавление товара в избранное
+      security:
+      - Bearer: []
+      summary: Убрать товар из избранного
       tags:
       - favorites
-  /catalog/favorites/check:
     get:
-      description: Проверяет, находится ли товар в избранном у пользователя
       parameters:
       - description: ID товара
-        in: query
-        name: product_id
+        format: uuid
+        in: path
+        name: productId
         required: true
         type: string
       produces:
@@ -672,9 +1093,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: boolean
-            type: object
+            $ref: '#/definitions/models.FavoriteStatus'
         "400":
           description: Bad Request
           schema:
@@ -683,56 +1102,59 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Проверка наличия товара в избранном
+      security:
+      - Bearer: []
+      summary: Находится ли товар в избранном
       tags:
       - favorites
-  /catalog/reviews:
-    delete:
-      description: Удаляет отзыв пользователя
+    put:
+      description: 'Идемпотентно: повторное добавление не считается ошибкой'
       parameters:
-      - description: ID отзыва
-        in: query
+      - description: ID товара
+        format: uuid
+        in: path
+        name: productId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Добавить товар в избранное
+      tags:
+      - favorites
+  /catalog/products/{id}/reviews:
+    get:
+      parameters:
+      - description: ID товара
+        format: uuid
+        in: path
         name: id
         required: true
         type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Удаление отзыва
-      tags:
-      - reviews
-    get:
-      description: Возвращает все одобренные отзывы для конкретного товара
-      parameters:
-      - description: ID товара
+      - default: 20
+        description: Размер страницы (1-100)
         in: query
-        name: product_id
-        required: true
-        type: string
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        name: offset
+        type: integer
       produces:
       - application/json
       responses:
@@ -746,19 +1168,22 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Получение отзывов на товар
+      summary: Отзывы на товар
       tags:
       - reviews
     post:
       consumes:
       - application/json
-      description: Добавляет отзыв на товар с рейтингом
+      description: Доступно покупателю, получившему заказ с этим товаром. Один отзыв
+        на товар.
       parameters:
-      - description: Данные отзыва
+      - description: ID товара
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Оценка и текст
         in: body
         name: request
         required: true
@@ -770,49 +1195,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/models.Review'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Создание отзыва
-      tags:
-      - reviews
-    put:
-      consumes:
-      - application/json
-      description: Изменяет текст или рейтинг отзыва
-      parameters:
-      - description: ID отзыва
-        in: query
-        name: id
-        required: true
-        type: string
-      - description: Новые данные
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/models.UpdateReviewRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.Review'
+            $ref: '#/definitions/models.ReviewWithUser'
         "400":
           description: Bad Request
           schema:
@@ -825,16 +1208,117 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Обновление отзыва
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Оставить отзыв на товар
+      tags:
+      - reviews
+  /catalog/products/{idOrSlug}:
+    get:
+      description: В пути передаётся UUID товара или его slug
+      parameters:
+      - description: ID (UUID) или slug товара
+        in: path
+        name: idOrSlug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Product'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Получение товара по ID или slug
+      tags:
+      - products
+  /catalog/reviews/{id}:
+    delete:
+      parameters:
+      - description: ID отзыва
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удалить свой отзыв
+      tags:
+      - reviews
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID отзыва
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Оценка и текст
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateReviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.ReviewWithUser'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Изменить свой отзыв
       tags:
       - reviews
   /catalog/reviews/me:
     get:
-      description: Возвращает все отзывы текущего пользователя
       produces:
       - application/json
       responses:
@@ -848,11 +1332,459 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/handlers.ErrorResponse'
-      summary: Получение моих отзывов
+      security:
+      - Bearer: []
+      summary: Мои отзывы
       tags:
       - reviews
+  /catalog/search:
+    get:
+      description: Поиск по названию, описанию, тегам и категории с фильтрами и пагинацией
+      parameters:
+      - description: Поисковый запрос
+        in: query
+        name: q
+        type: string
+      - description: Slug категории
+        in: query
+        name: category
+        type: string
+      - description: Теги через запятую
+        in: query
+        name: tags
+        type: string
+      - description: Минимальная цена
+        in: query
+        name: min_price
+        type: number
+      - description: Максимальная цена
+        in: query
+        name: max_price
+        type: number
+      - default: relevance
+        description: Сортировка
+        enum:
+        - relevance
+        - price_asc
+        - price_desc
+        - rating
+        - newest
+        in: query
+        name: sort_by
+        type: string
+      - default: 24
+        description: Размер страницы (1-100)
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Поиск товаров
+      tags:
+      - search
+  /catalog/seller/products:
+    get:
+      description: Все товары магазина текущего продавца, включая скрытые
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Product'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Товары продавца
+      tags:
+      - seller-products
+    post:
+      consumes:
+      - multipart/form-data
+      description: 'Создаёт товар в магазине текущего продавца. Фотографии: до 10
+        файлов JPEG/PNG/GIF/WebP, до 5 МБ каждый; первая становится главной.'
+      parameters:
+      - description: Название
+        in: formData
+        name: name
+        required: true
+        type: string
+      - description: Описание
+        in: formData
+        name: description
+        type: string
+      - description: ID категории
+        in: formData
+        name: category_id
+        required: true
+        type: string
+      - description: Цена
+        in: formData
+        name: price
+        required: true
+        type: number
+      - description: Старая цена
+        in: formData
+        name: old_price
+        type: number
+      - description: Остаток на складе
+        in: formData
+        name: stock
+        type: integer
+      - description: Единица измерения
+        in: formData
+        name: unit
+        type: string
+      - description: Упаковка
+        in: formData
+        name: packaging
+        type: string
+      - description: Теги через запятую
+        in: formData
+        name: tags
+        type: string
+      - description: Рекомендуемый товар
+        in: formData
+        name: is_featured
+        type: boolean
+      - description: Фотографии
+        in: formData
+        name: images
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Product'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Создание товара
+      tags:
+      - seller-products
+  /catalog/seller/products/{id}:
+    delete:
+      description: Скрывает товар своего магазина (мягкое удаление)
+      parameters:
+      - description: ID товара
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удаление товара
+      tags:
+      - seller-products
+    patch:
+      consumes:
+      - application/json
+      description: Меняет только переданные поля товара своего магазина. Фотографии
+        заменяются отдельным запросом.
+      parameters:
+      - description: ID товара
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Изменяемые поля
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateProductRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Product'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Частичное обновление товара
+      tags:
+      - seller-products
+  /catalog/seller/products/{id}/images:
+    put:
+      consumes:
+      - multipart/form-data
+      description: Заменяет все фотографии товара загруженными файлами. Первая становится
+        главной.
+      parameters:
+      - description: ID товара
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Фотографии
+        in: formData
+        name: images
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Product'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Замена фотографий товара
+      tags:
+      - seller-products
+  /catalog/seller/reviews:
+    get:
+      parameters:
+      - default: 20
+        description: Размер страницы (1-100)
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.SellerReviewsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Отзывы на товары продавца
+      tags:
+      - seller-reviews
+  /catalog/seller/reviews/{id}/reply:
+    delete:
+      parameters:
+      - description: ID отзыва
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Удалить ответ на отзыв
+      tags:
+      - seller-reviews
+    put:
+      consumes:
+      - application/json
+      description: Создаёт или заменяет ответ магазина на отзыв о его товаре
+      parameters:
+      - description: ID отзыва
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Текст ответа
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.ReplyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.ReviewWithUser'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Ответить на отзыв
+      tags:
+      - seller-reviews
+  /internal/stock/decrease:
+    post:
+      consumes:
+      - application/json
+      description: Атомарно списывает товары со склада; при нехватке любой позиции
+        не меняется ничего. Только для сервисов (заголовок X-Internal-Token).
+      parameters:
+      - description: Внутренний токен
+        in: header
+        name: X-Internal-Token
+        required: true
+        type: string
+      - description: Позиции
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.DecreaseStockRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Списание остатков (внутренний)
+      tags:
+      - internal
+securityDefinitions:
+  Bearer:
+    description: 'Формат: "Bearer {access token}"'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

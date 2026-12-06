@@ -2,132 +2,95 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"strings"
-
-	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
 )
 
+const (
+	minSuggestionQueryLength = 2
+	defaultSuggestionLimit   = 10
+)
+
+// suggestionsQuery returns products first, then categories, then tags.
+// Within each group exact matches rank above prefix matches, then substring matches.
+// Only storefront-visible products (active, verified shop) are suggested.
+//
+// Parameters: $1 lower-cased query, $2 prefix pattern, $3 substring pattern, $4 limit.
+const suggestionsQuery = `
+	SELECT label, slug, kind, score FROM (
+		SELECT p.name AS label, p.slug AS slug, 'product' AS kind, 0 AS type_rank,
+			CASE WHEN LOWER(p.name) = $1 THEN 100 WHEN p.name ILIKE $2 THEN 50 ELSE 10 END AS score
+		FROM products p
+		JOIN shops s ON s.id = p.shop_id
+		WHERE p.is_active = true AND s.is_verified = true AND p.name ILIKE $3
+
+		UNION ALL
+
+		SELECT c.name, c.slug, 'category', 1,
+			CASE WHEN LOWER(c.name) = $1 THEN 100 WHEN c.name ILIKE $2 THEN 50 ELSE 10 END
+		FROM categories c
+		WHERE c.name ILIKE $3
+
+		UNION ALL
+
+		SELECT t.tag, t.tag, 'tag', 2,
+			CASE WHEN LOWER(t.tag) = $1 THEN 100 WHEN t.tag ILIKE $2 THEN 50 ELSE 10 END
+		FROM (
+			SELECT DISTINCT unnest(p.tags) AS tag
+			FROM products p
+			JOIN shops s ON s.id = p.shop_id
+			WHERE p.is_active = true AND s.is_verified = true
+		) t
+		WHERE t.tag ILIKE $3
+	) suggestions
+	ORDER BY type_rank, score DESC, label
+	LIMIT $4`
+
+// AutocompleteRepository provides search suggestions.
 type AutocompleteRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewAutocompleteRepository creates a new AutocompleteRepository.
 func NewAutocompleteRepository(db *pgxpool.Pool) *AutocompleteRepository {
 	return &AutocompleteRepository{db: db}
 }
 
-// GetSuggestions — получает подсказки по запросу
+// GetSuggestions returns up to limit suggestions for the query.
+// Queries shorter than two characters (not bytes) produce no suggestions.
 func (r *AutocompleteRepository) GetSuggestions(ctx context.Context, query string, limit int) ([]models.AutocompleteSuggestion, error) {
-	if limit <= 0 {
-		limit = 10
-	}
-	if len(query) < 2 {
+	query = strings.TrimSpace(query)
+	if utf8.RuneCountInString(query) < minSuggestionQueryLength {
 		return []models.AutocompleteSuggestion{}, nil
 	}
+	if limit <= 0 {
+		limit = defaultSuggestionLimit
+	}
 
-	searchTerm := strings.ToLower(query)
-	var suggestions []models.AutocompleteSuggestion
+	lower := strings.ToLower(query)
+	escaped := escapeLike(lower)
 
-	// 1. Подсказки по названиям товаров
-	productQuery := `
-		SELECT name, slug, 'product' as type,
-			CASE 
-				WHEN LOWER(name) = $1 THEN 100
-				WHEN LOWER(name) LIKE $1 || '%' THEN 50
-				WHEN LOWER(name) LIKE '%' || $1 || '%' THEN 10
-				ELSE 0
-			END as score
-		FROM products
-		WHERE is_active = true AND LOWER(name) LIKE '%' || $1 || '%'
-		ORDER BY score DESC, name
-		LIMIT $2
-	`
-
-	rows, err := r.db.Query(ctx, productQuery, searchTerm, limit)
+	rows, err := r.db.Query(ctx, suggestionsQuery, lower, escaped+"%", "%"+escaped+"%", limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query suggestions: %w", err)
 	}
 	defer rows.Close()
 
+	suggestions := make([]models.AutocompleteSuggestion, 0, limit)
 	for rows.Next() {
 		var s models.AutocompleteSuggestion
-		err := rows.Scan(&s.Text, &s.Slug, &s.Type, &s.Score)
-		if err != nil {
-			return nil, err
+		if err := rows.Scan(&s.Text, &s.Slug, &s.Type, &s.Score); err != nil {
+			return nil, fmt.Errorf("scan suggestion: %w", err)
 		}
 		suggestions = append(suggestions, s)
 	}
-
-	// 2. Подсказки по категориям (если нужно больше)
-	if len(suggestions) < limit {
-		remaining := limit - len(suggestions)
-		categoryQuery := `
-			SELECT name, slug, 'category' as type,
-				CASE 
-					WHEN LOWER(name) = $1 THEN 100
-					WHEN LOWER(name) LIKE $1 || '%' THEN 50
-					ELSE 10
-				END as score
-			FROM categories
-			WHERE LOWER(name) LIKE '%' || $1 || '%'
-			ORDER BY score DESC, name
-			LIMIT $2
-		`
-
-		rows, err := r.db.Query(ctx, categoryQuery, searchTerm, remaining)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-
-		for rows.Next() {
-			var s models.AutocompleteSuggestion
-			err := rows.Scan(&s.Text, &s.Slug, &s.Type, &s.Score)
-			if err != nil {
-				return nil, err
-			}
-			suggestions = append(suggestions, s)
-		}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read suggestions: %w", err)
 	}
-
-	// 3. Подсказки по тегам (исправленная версия)
-	if len(suggestions) < limit {
-		remaining := limit - len(suggestions)
-		tagQuery := `
-			WITH tag_data AS (
-				SELECT DISTINCT unnest(tags) as tag
-				FROM products
-				WHERE is_active = true
-			)
-			SELECT tag, 'tag' as type,
-				CASE 
-					WHEN LOWER(tag) = $1 THEN 100
-					WHEN LOWER(tag) LIKE $1 || '%' THEN 50
-					ELSE 10
-				END as score
-			FROM tag_data
-			WHERE LOWER(tag) LIKE '%' || $1 || '%'
-			ORDER BY score DESC, tag
-			LIMIT $2
-		`
-
-		rows, err := r.db.Query(ctx, tagQuery, searchTerm, remaining)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-
-		for rows.Next() {
-			var s models.AutocompleteSuggestion
-			err := rows.Scan(&s.Text, &s.Type, &s.Score)
-			if err != nil {
-				return nil, err
-			}
-			s.Slug = s.Text
-			suggestions = append(suggestions, s)
-		}
-	}
-
 	return suggestions, nil
 }

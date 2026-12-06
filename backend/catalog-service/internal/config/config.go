@@ -1,54 +1,116 @@
+// Package config loads and validates the catalog service configuration from the environment.
 package config
 
 import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 )
 
+const minSecretLength = 32
+
+// Config holds the catalog service settings.
 type Config struct {
-	Port         string
-	DBHost       string
-	DBPort       string
-	DBUser       string
-	DBPassword   string
-	DBName       string
-	JWTSecret    string
-	RabbitMQURL  string
-	ValkeyHost   string
-	ValkeyPort   string
-	ValkeyDB     int
-	LogLevel     string
+	Port string
+
+	DBHost     string
+	DBPort     string
+	DBUser     string
+	DBPassword string
+	DBName     string
+	DBSSLMode  string
+
+	// JWTSecret is shared with the auth service and used to verify access tokens.
+	JWTSecret string
+	// InternalAPIToken authenticates calls from other services (X-Internal-Token).
+	InternalAPIToken string
+
+	ValkeyHost     string
+	ValkeyPort     string
+	ValkeyDB       int
+	ValkeyPassword string
 }
 
-func Load() *Config {
-	return &Config{
-		Port:         getEnv("PORT", "8082"),
-		DBHost:       getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:       getEnv("DB_PORT", "5432"),
-		DBUser:       getEnv("DB_USER", "flower_user"),
-		DBPassword:   getEnv("DB_PASSWORD", ""),
-		DBName:       getEnv("DB_NAME", "flower_marketplace"),
-		JWTSecret:    getEnv("JWT_SECRET", "your_super_secret_key_here"),
-		RabbitMQURL:  getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
-		ValkeyHost:   getEnv("VALKEY_HOST", "localhost"),
-		ValkeyPort:   getEnv("VALKEY_PORT", "6379"),
-		ValkeyDB:     getEnvAsInt("VALKEY_DB", 0),
-		LogLevel:     getEnv("LOG_LEVEL", "info"),
+// Load reads the configuration and fails fast if required secrets are missing or weak.
+func Load() (*Config, error) {
+	valkeyDB, err := getEnvInt("VALKEY_DB", 0)
+	if err != nil {
+		return nil, err
 	}
+
+	cfg := &Config{
+		Port:             getEnv("CATALOG_PORT", getEnv("PORT", "8082")),
+		DBHost:           getEnv("DB_HOST", "127.0.0.1"),
+		DBPort:           getEnv("DB_PORT", "5432"),
+		DBUser:           getEnv("DB_USER", "flower_user"),
+		DBPassword:       os.Getenv("DB_PASSWORD"),
+		DBName:           getEnv("DB_NAME", "flower_marketplace"),
+		DBSSLMode:        getEnv("DB_SSLMODE", "disable"),
+		JWTSecret:        os.Getenv("JWT_SECRET"),
+		InternalAPIToken: os.Getenv("INTERNAL_API_TOKEN"),
+		ValkeyHost:       getEnv("VALKEY_HOST", "localhost"),
+		ValkeyPort:       getEnv("VALKEY_PORT", "6379"),
+		ValkeyDB:         valkeyDB,
+		ValkeyPassword:   os.Getenv("VALKEY_PASSWORD"),
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
-func getEnv(key, defaultValue string) string {
+// DatabaseURL returns the PostgreSQL connection string with a properly escaped password.
+func (c *Config) DatabaseURL() string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.DBUser, c.DBPassword),
+		Host:     net.JoinHostPort(c.DBHost, c.DBPort),
+		Path:     "/" + c.DBName,
+		RawQuery: "sslmode=" + url.QueryEscape(c.DBSSLMode),
+	}
+	return u.String()
+}
+
+// ValkeyAddr returns the Valkey host:port address.
+func (c *Config) ValkeyAddr() string {
+	return net.JoinHostPort(c.ValkeyHost, c.ValkeyPort)
+}
+
+func (c *Config) validate() error {
+	var errs []error
+	if c.DBPassword == "" {
+		errs = append(errs, errors.New("DB_PASSWORD is required"))
+	}
+	if len(c.JWTSecret) < minSecretLength {
+		errs = append(errs, fmt.Errorf("JWT_SECRET must be at least %d characters", minSecretLength))
+	}
+	if len(c.InternalAPIToken) < minSecretLength {
+		errs = append(errs, fmt.Errorf("INTERNAL_API_TOKEN must be at least %d characters", minSecretLength))
+	}
+	if c.JWTSecret != "" && c.JWTSecret == c.InternalAPIToken {
+		errs = append(errs, errors.New("JWT_SECRET and INTERNAL_API_TOKEN must differ"))
+	}
+	return errors.Join(errs...)
+}
+
+func getEnv(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
 	}
-	return defaultValue
+	return fallback
 }
 
-func getEnvAsInt(key string, defaultValue int) int {
-	if value := os.Getenv(key); value != "" {
-		if intVal, err := strconv.Atoi(value); err == nil {
-			return intVal
-		}
+func getEnvInt(key string, fallback int) (int, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
 	}
-	return defaultValue
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
+	}
+	return n, nil
 }

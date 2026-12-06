@@ -1,186 +1,279 @@
 // @title           Flower Marketplace Catalog Service API
 // @version         1.0
-// @description     Сервис управления товарами, категориями и поиском
-// @host      localhost:8082
-// @BasePath  /api/v1
+// @description     Каталог: товары, поиск, категории, корзина, избранное, адреса доставки и отзывы
+// @host            localhost:8082
+// @BasePath        /api/v1
+
+// @securityDefinitions.apikey Bearer
+// @in                         header
+// @name                       Authorization
+// @description                Формат: "Bearer {access token}"
 
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
+	httpSwagger "github.com/swaggo/http-swagger"
+
+	_ "github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/docs"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/service"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/storage"
+)
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
-	_ "github.com/joho/godotenv/autoload"
-	"github.com/redis/go-redis/v9"
-
-	_ "github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/docs"
-	httpSwagger "github.com/swaggo/http-swagger"
+const (
+	apiPrefix      = "/api/v1"
+	uploadsDir     = "uploads/products"
+	uploadsURL     = "/uploads/products/"
+	shutdownPeriod = 10 * time.Second
 )
 
 func main() {
-	if err := godotenv.Load("../../.env"); err != nil {
-		log.Println("No .env file found, using environment variables")
+	if err := run(); err != nil {
+		slog.Error("catalog service stopped", "error", err)
+		os.Exit(1)
 	}
-	
-	cfg := config.Load()
+}
 
-	log.Printf("Catalog Service starting on port %s", cfg.Port)
-
-	// ПОДКЛЮЧЕНИЕ К POSTGRESQL
-	connString := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
-
-	db, err := pgxpool.New(context.Background(), connString)
+func run() error {
+	if err := godotenv.Load("../../.env"); err != nil {
+		slog.Info("no .env file found, using environment variables")
+	}
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		return fmt.Errorf("configuration: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
 	}
 	defer db.Close()
 
-	if err := db.Ping(context.Background()); err != nil {
-		log.Fatalf("Failed to ping database: %v", err)
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := db.Ping(pingCtx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
 	}
-	log.Println("Connected to PostgreSQL")
+	slog.Info("connected to PostgreSQL")
 
-	// ПОДКЛЮЧЕНИЕ К VALKEY (REDIS)
-	valkeyClient := redis.NewClient(&redis.Options{
-		Addr:     cfg.ValkeyHost + ":" + cfg.ValkeyPort,
-		Password: "", // пароль не установлен
-		DB:       cfg.ValkeyDB,
-	})
+	cache := newSearchCache(ctx, cfg)
 
-	if err := valkeyClient.Ping(context.Background()).Err(); err != nil {
-		log.Fatalf("Failed to connect to Valkey: %v", err)
-	}
-	log.Printf("Connected to Valkey at %s:%s", cfg.ValkeyHost, cfg.ValkeyPort)
-
-	// ИНИЦИАЛИЗАЦИЯ РЕПОЗИТОРИЕВ
 	productRepo := repository.NewProductRepository(db)
+	categoryRepo := repository.NewCategoryRepository(db)
 	cartRepo := repository.NewCartRepository(db)
 	favoriteRepo := repository.NewFavoriteRepository(db)
 	reviewRepo := repository.NewReviewRepository(db)
 	autocompleteRepo := repository.NewAutocompleteRepository(db)
 	addressRepo := repository.NewAddressRepository(db)
-	categoryAdminRepo := repository.NewCategoryAdminRepository(db)
 
-	// ИНИЦИАЛИЗАЦИЯ СЕРВИСА
-	catalogService := service.NewCatalogService(productRepo, cartRepo, favoriteRepo, reviewRepo, autocompleteRepo, addressRepo, categoryAdminRepo, cfg, valkeyClient)
-	catalogHandler := handlers.NewCatalogHandler(catalogService)
+	images := storage.NewImageStorage(uploadsDir, uploadsURL)
 
-	// РАЗДАЧА СТАТИЧЕСКИХ ФАЙЛОВ (ДОЛЖНА БЫТЬ ДО ВСЕХ РОУТОВ)
-	http.Handle("/uploads/products/", http.StripPrefix("/uploads/products/", http.FileServer(http.Dir("./uploads/products"))))
+	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
+	mux := http.NewServeMux()
+	registerRoutes(mux, auth, routeHandlers{
+		product:  handlers.NewProductHandler(service.NewProductService(productRepo, categoryRepo, images, cache)),
+		search:   handlers.NewSearchHandler(service.NewSearchService(productRepo, autocompleteRepo, cache)),
+		category: handlers.NewCategoryHandler(service.NewCategoryService(categoryRepo, cache)),
+		cart:     handlers.NewCartHandler(service.NewCartService(cartRepo)),
+		favorite: handlers.NewFavoriteHandler(service.NewFavoriteService(favoriteRepo)),
+		address:  handlers.NewAddressHandler(service.NewAddressService(addressRepo)),
+		review:   handlers.NewReviewHandler(service.NewReviewService(reviewRepo, productRepo)),
+	})
+	mux.Handle("GET "+uploadsURL, uploadsHandler())
+	mux.HandleFunc("GET /health", healthHandler(db))
+	mux.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
 
-	// РОУТЫ
-
-	// ----- ТОВАРЫ (CRUD) - ПУБЛИЧНЫЕ -----
-	http.HandleFunc("GET /api/v1/catalog/products", catalogHandler.GetProductByID)
-	http.HandleFunc("GET /api/v1/catalog/products/{id}", catalogHandler.GetProductByIDPath)
-	http.HandleFunc("GET /api/v1/catalog/products/slug/{slug}", catalogHandler.GetProductBySlug)
-
-	// ----- ТОВАРЫ (CRUD) - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/catalog/products", middleware.AuthMiddleware(catalogHandler.CreateProduct))
-	http.HandleFunc("PUT /api/v1/catalog/products/{id}", middleware.AuthMiddleware(catalogHandler.UpdateProduct))
-	http.HandleFunc("DELETE /api/v1/catalog/products/{id}", middleware.AuthMiddleware(catalogHandler.DeleteProduct))
-	http.HandleFunc("POST /api/v1/catalog/products/decrease-stock", catalogHandler.DecreaseStock)
-
-	// ----- ДЛЯ ПРОДАВЦА -----
-	http.HandleFunc("GET /api/v1/catalog/seller/products", middleware.AuthMiddleware(catalogHandler.GetSellerProducts))
-	http.HandleFunc("POST /api/v1/catalog/seller/products", middleware.AuthMiddleware(catalogHandler.CreateSellerProduct))
-	http.HandleFunc("PUT /api/v1/catalog/seller/products/{id}", middleware.AuthMiddleware(catalogHandler.UpdateSellerProduct))
-	http.HandleFunc("DELETE /api/v1/catalog/seller/products/{id}", middleware.AuthMiddleware(catalogHandler.DeleteProduct))
-
-	// ----- ПОИСК И КАТЕГОРИИ (ПУБЛИЧНЫЕ) -----
-	http.HandleFunc("GET /api/v1/catalog/search", catalogHandler.SearchProducts)
-	http.HandleFunc("GET /api/v1/catalog/categories", catalogHandler.GetCategories)
-
-	// ----- КОРЗИНА (CART) - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/catalog/cart", middleware.AuthMiddleware(catalogHandler.AddToCart))
-	http.HandleFunc("GET /api/v1/catalog/cart", middleware.AuthMiddleware(catalogHandler.GetCart))
-	http.HandleFunc("PUT /api/v1/catalog/cart", middleware.AuthMiddleware(catalogHandler.UpdateCartItem))
-	http.HandleFunc("DELETE /api/v1/catalog/cart", middleware.AuthMiddleware(catalogHandler.RemoveFromCart))
-
-	// ----- ИЗБРАННОЕ (FAVORITES) - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/catalog/favorites", middleware.AuthMiddleware(catalogHandler.AddFavorite))
-	http.HandleFunc("GET /api/v1/catalog/favorites", middleware.AuthMiddleware(catalogHandler.GetFavorites))
-	http.HandleFunc("DELETE /api/v1/catalog/favorites", middleware.AuthMiddleware(catalogHandler.RemoveFavorite))
-	http.HandleFunc("GET /api/v1/catalog/favorites/check", middleware.AuthMiddleware(catalogHandler.CheckFavorite))
-
-	// ----- ОТЗЫВЫ (REVIEWS) - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/catalog/reviews", middleware.AuthMiddleware(catalogHandler.CreateReview))
-	http.HandleFunc("GET /api/v1/catalog/reviews/me", middleware.AuthMiddleware(catalogHandler.GetMyReviews))
-	http.HandleFunc("PUT /api/v1/catalog/reviews", middleware.AuthMiddleware(catalogHandler.UpdateReview))
-	http.HandleFunc("DELETE /api/v1/catalog/reviews", middleware.AuthMiddleware(catalogHandler.DeleteReview))
-
-	// ----- ОТЗЫВЫ (REVIEWS) - ПУБЛИЧНЫЕ -----
-	http.HandleFunc("GET /api/v1/catalog/reviews", catalogHandler.GetProductReviews)
-
-	// ----- ОТЗЫВЫ ДЛЯ ПРОДАВЦА -----
-	http.HandleFunc("GET /api/v1/seller/reviews", middleware.AuthMiddleware(catalogHandler.GetSellerReviews))
-	http.HandleFunc("POST /api/v1/seller/reviews/reply", middleware.AuthMiddleware(catalogHandler.AddReplyToReview))
-	http.HandleFunc("PUT /api/v1/seller/reviews/reply", middleware.AuthMiddleware(catalogHandler.UpdateReplyOnReview))
-	http.HandleFunc("DELETE /api/v1/seller/reviews/reply", middleware.AuthMiddleware(catalogHandler.DeleteReplyFromReview))
-
-	// ----- АВТОДОПОЛНЕНИЕ (ПУБЛИЧНОЕ) -----
-	http.HandleFunc("GET /api/v1/catalog/autocomplete", catalogHandler.GetAutocompleteSuggestions)
-
-	// ----- АДРЕСА ДОСТАВКИ - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/catalog/addresses", middleware.AuthMiddleware(catalogHandler.CreateAddress))
-	http.HandleFunc("GET /api/v1/catalog/addresses", middleware.AuthMiddleware(catalogHandler.GetAddresses))
-	http.HandleFunc("PUT /api/v1/catalog/addresses", middleware.AuthMiddleware(catalogHandler.UpdateAddress))
-	http.HandleFunc("DELETE /api/v1/catalog/addresses", middleware.AuthMiddleware(catalogHandler.DeleteAddress))
-	http.HandleFunc("POST /api/v1/catalog/addresses/default", middleware.AuthMiddleware(catalogHandler.SetDefaultAddress))
-
-	// ----- АДМИН: КАТЕГОРИИ - ЗАЩИЩЕННЫЕ -----
-	http.HandleFunc("POST /api/v1/admin/categories", middleware.AuthMiddleware(catalogHandler.AdminCreateCategory))
-	http.HandleFunc("GET /api/v1/admin/categories", middleware.AuthMiddleware(catalogHandler.AdminGetAllCategories))
-	http.HandleFunc("GET /api/v1/admin/categories/id", middleware.AuthMiddleware(catalogHandler.AdminGetCategoryByID))
-	http.HandleFunc("PUT /api/v1/admin/categories", middleware.AuthMiddleware(catalogHandler.AdminUpdateCategory))
-	http.HandleFunc("DELETE /api/v1/admin/categories", middleware.AuthMiddleware(catalogHandler.AdminDeleteCategory))
-
-	// ---- SWAGGER ----
-	http.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
-	http.HandleFunc("GET /swagger/*", httpSwagger.WrapHandler)
-
-	// СЕРВЕР
 	server := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      http.DefaultServeMux,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              ":" + cfg.Port,
+		Handler:           middleware.Recover(middleware.Logging(mux)),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second, // photo uploads can be large
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
+	serverErr := make(chan error, 1)
 	go func() {
-		log.Printf("Server is running on http://localhost:%s", cfg.Port)
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+		slog.Info("catalog service started", "addr", server.Addr)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
 		}
 	}()
 
-	// GRACEFUL SHUTDOWN
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
-
-	log.Println("Shutting down server...")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("Server forced to shutdown: %v", err)
+	select {
+	case err := <-serverErr:
+		return fmt.Errorf("server: %w", err)
+	case <-ctx.Done():
+		slog.Info("shutting down")
 	}
-	log.Println("Server stopped gracefully")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownPeriod)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	slog.Info("server stopped")
+	return nil
+}
+
+// newSearchCache connects to Valkey. The cache is optional: if Valkey is down, search works without it.
+func newSearchCache(ctx context.Context, cfg *config.Config) *service.SearchCache {
+	client := redis.NewClient(&redis.Options{
+		Addr:         cfg.ValkeyAddr(),
+		DB:           cfg.ValkeyDB,
+		Password:     cfg.ValkeyPassword,
+		DialTimeout:  time.Second,
+		ReadTimeout:  500 * time.Millisecond,
+		WriteTimeout: 500 * time.Millisecond,
+	})
+
+	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := client.Ping(pingCtx).Err(); err != nil {
+		slog.Warn("Valkey is unavailable, search cache disabled", "error", err)
+		_ = client.Close()
+		return service.NewSearchCache(nil)
+	}
+	slog.Info("connected to Valkey", "addr", cfg.ValkeyAddr())
+	return service.NewSearchCache(client)
+}
+
+type routeHandlers struct {
+	product  *handlers.ProductHandler
+	search   *handlers.SearchHandler
+	category *handlers.CategoryHandler
+	cart     *handlers.CartHandler
+	favorite *handlers.FavoriteHandler
+	address  *handlers.AddressHandler
+	review   *handlers.ReviewHandler
+}
+
+func registerRoutes(mux *http.ServeMux, auth *middleware.Authenticator, h routeHandlers) {
+	route := func(pattern string, handler http.HandlerFunc) {
+		method, path, _ := splitPattern(pattern)
+		mux.HandleFunc(method+" "+apiPrefix+path, handler)
+	}
+	seller := func(handler http.HandlerFunc) http.HandlerFunc {
+		return auth.RequireRole(middleware.RoleSeller, handler)
+	}
+	admin := func(handler http.HandlerFunc) http.HandlerFunc {
+		return auth.RequireRole(middleware.RoleAdmin, handler)
+	}
+
+	// Public.
+	route("GET /catalog/products/{idOrSlug}", h.product.GetProduct)
+	route("GET /catalog/products/{id}/reviews", h.review.ListProductReviews)
+	route("GET /catalog/search", h.search.Search)
+	route("GET /catalog/autocomplete", h.search.Suggest)
+	route("GET /catalog/categories", h.category.List)
+
+	// Any authenticated user.
+	route("GET /catalog/cart", auth.Required(h.cart.GetCart))
+	route("POST /catalog/cart/items", auth.Required(h.cart.AddItem))
+	route("PUT /catalog/cart/items/{productId}", auth.Required(h.cart.SetQuantity))
+	route("DELETE /catalog/cart/items/{productId}", auth.Required(h.cart.RemoveItem))
+
+	route("GET /catalog/favorites", auth.Required(h.favorite.List))
+	route("GET /catalog/favorites/{productId}", auth.Required(h.favorite.Status))
+	route("PUT /catalog/favorites/{productId}", auth.Required(h.favorite.Add))
+	route("DELETE /catalog/favorites/{productId}", auth.Required(h.favorite.Remove))
+
+	route("GET /catalog/addresses", auth.Required(h.address.List))
+	route("POST /catalog/addresses", auth.Required(h.address.Create))
+	route("PUT /catalog/addresses/{id}", auth.Required(h.address.Update))
+	route("DELETE /catalog/addresses/{id}", auth.Required(h.address.Delete))
+	route("PUT /catalog/addresses/{id}/default", auth.Required(h.address.SetDefault))
+
+	route("POST /catalog/products/{id}/reviews", auth.Required(h.review.CreateReview))
+	route("GET /catalog/reviews/me", auth.Required(h.review.ListMyReviews))
+	route("PUT /catalog/reviews/{id}", auth.Required(h.review.UpdateReview))
+	route("DELETE /catalog/reviews/{id}", auth.Required(h.review.DeleteReview))
+
+	// Sellers.
+	route("GET /catalog/seller/products", seller(h.product.SellerListProducts))
+	route("POST /catalog/seller/products", seller(h.product.SellerCreateProduct))
+	route("PATCH /catalog/seller/products/{id}", seller(h.product.SellerUpdateProduct))
+	route("PUT /catalog/seller/products/{id}/images", seller(h.product.SellerReplaceImages))
+	route("DELETE /catalog/seller/products/{id}", seller(h.product.SellerDeleteProduct))
+	route("GET /catalog/seller/reviews", seller(h.review.SellerListReviews))
+	route("PUT /catalog/seller/reviews/{id}/reply", seller(h.review.SellerSetReply))
+	route("DELETE /catalog/seller/reviews/{id}/reply", seller(h.review.SellerDeleteReply))
+
+	// Administrators.
+	route("GET /admin/categories", admin(h.category.AdminList))
+	route("POST /admin/categories", admin(h.category.AdminCreate))
+	route("GET /admin/categories/{id}", admin(h.category.AdminGet))
+	route("PUT /admin/categories/{id}", admin(h.category.AdminUpdate))
+	route("DELETE /admin/categories/{id}", admin(h.category.AdminDelete))
+
+	// Service-to-service calls; the gateway must not expose /internal.
+	route("POST /internal/stock/decrease", auth.InternalOnly(h.product.DecreaseStock))
+}
+
+// splitPattern splits "METHOD /path" into its parts.
+func splitPattern(pattern string) (method, path string, ok bool) {
+	for i := 0; i < len(pattern); i++ {
+		if pattern[i] == ' ' {
+			return pattern[:i], pattern[i+1:], true
+		}
+	}
+	return "", pattern, false
+}
+
+// uploadsHandler serves product photos without directory listings.
+func uploadsHandler() http.Handler {
+	files := http.StripPrefix(uploadsURL, http.FileServer(noListingFS{http.Dir(uploadsDir)}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		files.ServeHTTP(w, r)
+	})
+}
+
+// noListingFS hides directories so file names cannot be enumerated.
+type noListingFS struct{ fs http.FileSystem }
+
+func (n noListingFS) Open(name string) (http.File, error) {
+	file, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		_ = file.Close()
+		return nil, os.ErrNotExist
+	}
+	return file, nil
+}
+
+func healthHandler(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		w.Header().Set("Content-Type", "application/json")
+		if err := db.Ping(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":"unavailable"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	}
 }

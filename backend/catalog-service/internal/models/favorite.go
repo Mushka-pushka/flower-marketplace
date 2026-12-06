@@ -6,15 +6,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// Favorite — избранный товар
+// Favorite is a product marked as favorite by a user.
 type Favorite struct {
-	ID        uuid.UUID `json:"id" db:"id"`
-	UserID    uuid.UUID `json:"user_id" db:"user_id"`
-	ProductID uuid.UUID `json:"product_id" db:"product_id"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
+	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid"`
+	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
-// FavoriteWithProduct — избранный товар с данными о товаре
+// FavoriteWithProduct is a favorite enriched with product data.
 type FavoriteWithProduct struct {
 	Favorite
 	ProductName  string  `json:"product_name"`
@@ -23,7 +23,7 @@ type FavoriteWithProduct struct {
 	ProductSlug  string  `json:"product_slug"`
 }
 
-// AddFavoriteRequest — запрос на добавление в избранное
-type AddFavoriteRequest struct {
-	ProductID uuid.UUID `json:"product_id" binding:"required"`
+// FavoriteStatus tells whether a product is in the user's favorites.
+type FavoriteStatus struct {
+	IsFavorite bool `json:"is_favorite"`
 }

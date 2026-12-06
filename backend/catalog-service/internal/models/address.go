@@ -1,3 +1,4 @@
+// Package models contains domain entities and request/response DTOs of the catalog service.
 package models
 
 import (
@@ -6,40 +7,40 @@ import (
 	"github.com/google/uuid"
 )
 
-// DeliveryAddress — адрес доставки
+// DeliveryAddress is a saved delivery address of a user.
 type DeliveryAddress struct {
-	ID         uuid.UUID `json:"id" db:"id"`
-	UserID     uuid.UUID `json:"user_id" db:"user_id"`
-	Name       string    `json:"name" db:"name"`
-	Address    string    `json:"address" db:"address"`
-	Entrance   string    `json:"entrance,omitempty" db:"entrance"`
-	Floor      string    `json:"floor,omitempty" db:"floor"`
-	Intercom   string    `json:"intercom,omitempty" db:"intercom"`
-	Comment    string    `json:"comment,omitempty" db:"comment"`
-	IsDefault  bool      `json:"is_default" db:"is_default"`
-	CreatedAt  time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at" db:"updated_at"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
+	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid"`
+	Name      string    `json:"name" db:"name" example:"Дом"`
+	Address   string    `json:"address" db:"address" example:"г. Гомель, ул. Советская, 10, кв. 5"`
+	Entrance  string    `json:"entrance,omitempty" db:"entrance" example:"2"`
+	Floor     string    `json:"floor,omitempty" db:"floor" example:"4"`
+	Intercom  string    `json:"intercom,omitempty" db:"intercom" example:"15"`
+	Comment   string    `json:"comment,omitempty" db:"comment"`
+	IsDefault bool      `json:"is_default" db:"is_default"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
 }
 
-// CreateAddressRequest — запрос на создание адреса
+// CreateAddressRequest is the payload for creating an address.
+// The owner is always the authenticated user.
 type CreateAddressRequest struct {
-	UserID    uuid.UUID `json:"user_id" binding:"required"`
-	Name      string `json:"name" binding:"required"`
-	Address   string `json:"address" binding:"required"`
-	Entrance  string `json:"entrance"`
-	Floor     string `json:"floor"`
-	Intercom  string `json:"intercom"`
-	Comment   string `json:"comment"`
+	Name      string `json:"name" binding:"required" maxLength:"100" example:"Дом"`
+	Address   string `json:"address" binding:"required" maxLength:"255" example:"г. Гомель, ул. Советская, 10, кв. 5"`
+	Entrance  string `json:"entrance" maxLength:"10"`
+	Floor     string `json:"floor" maxLength:"10"`
+	Intercom  string `json:"intercom" maxLength:"20"`
+	Comment   string `json:"comment" maxLength:"255"`
 	IsDefault bool   `json:"is_default"`
 }
 
-// UpdateAddressRequest — запрос на обновление адреса
+// UpdateAddressRequest is the payload for replacing an address (PUT semantics: all fields are replaced).
 type UpdateAddressRequest struct {
-	Name      string `json:"name"`
-	Address   string `json:"address"`
-	Entrance  string `json:"entrance"`
-	Floor     string `json:"floor"`
-	Intercom  string `json:"intercom"`
-	Comment   string `json:"comment"`
+	Name      string `json:"name" binding:"required" maxLength:"100"`
+	Address   string `json:"address" binding:"required" maxLength:"255"`
+	Entrance  string `json:"entrance" maxLength:"10"`
+	Floor     string `json:"floor" maxLength:"10"`
+	Intercom  string `json:"intercom" maxLength:"20"`
+	Comment   string `json:"comment" maxLength:"255"`
 	IsDefault bool   `json:"is_default"`
 }
