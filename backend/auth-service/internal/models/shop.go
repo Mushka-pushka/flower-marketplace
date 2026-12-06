@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+// Shop is the database entity of a seller's shop.
 type Shop struct {
 	ID          uuid.UUID `json:"id" db:"id"`
 	Name        string    `json:"name" db:"name"`
