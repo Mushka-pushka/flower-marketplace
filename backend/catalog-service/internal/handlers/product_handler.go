@@ -107,6 +107,7 @@ func (h *ProductHandler) SellerListProducts(w http.ResponseWriter, r *http.Reque
 // @Success      201 {object} models.Product
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Router       /catalog/seller/products [post]
 func (h *ProductHandler) SellerCreateProduct(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +141,7 @@ func (h *ProductHandler) SellerCreateProduct(w http.ResponseWriter, r *http.Requ
 // @Failure      401 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/seller/products/{id} [patch]
 func (h *ProductHandler) SellerUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	sellerID, ok := currentUserID(w, r)
@@ -174,6 +176,7 @@ func (h *ProductHandler) SellerUpdateProduct(w http.ResponseWriter, r *http.Requ
 // @Success      200 {object} models.Product
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Router       /catalog/seller/products/{id}/images [put]

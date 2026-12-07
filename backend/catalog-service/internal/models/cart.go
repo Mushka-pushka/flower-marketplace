@@ -19,10 +19,10 @@ type CartItem struct {
 // CartItemWithProduct is a cart item enriched with product data.
 type CartItemWithProduct struct {
 	CartItem
-	ProductName  string  `json:"product_name"`
-	ProductPrice float64 `json:"product_price"`
+	ProductName  string  `json:"product_name" binding:"required"`
+	ProductPrice float64 `json:"product_price" binding:"required"`
 	ProductImage string  `json:"product_image,omitempty"`
-	TotalPrice   float64 `json:"total_price"` // quantity * price
+	TotalPrice   float64 `json:"total_price" binding:"required"`
 }
 
 // AddToCartRequest is the payload for adding a product to the cart.

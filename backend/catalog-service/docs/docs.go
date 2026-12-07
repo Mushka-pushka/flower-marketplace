@@ -110,6 +110,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -240,6 +246,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -383,6 +395,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -445,6 +463,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -664,6 +688,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -722,6 +752,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             },
@@ -767,6 +803,7 @@ const docTemplate = `{
         },
         "/catalog/categories": {
             "get": {
+                "description": "Поле product_count присутствует только при with_count=true",
                 "produces": [
                     "application/json"
                 ],
@@ -1122,6 +1159,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -1216,6 +1259,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1504,6 +1553,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -1626,6 +1681,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -1692,6 +1753,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1824,6 +1891,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             },
@@ -1878,9 +1951,9 @@ const docTemplate = `{
                 }
             }
         },
-        "/internal/stock/decrease": {
+        "/internal/stock/reserve": {
             "post": {
-                "description": "Атомарно списывает товары со склада; при нехватке любой позиции не меняется ничего. Только для сервисов (заголовок X-Internal-Token).",
+                "description": "Атомарно списывает товары со склада и возвращает цену, магазин и название каждой позиции; при нехватке любой позиции не меняется ничего. Только для сервисов (X-Internal-Token).",
                 "consumes": [
                     "application/json"
                 ],
@@ -1890,7 +1963,7 @@ const docTemplate = `{
                 "tags": [
                     "internal"
                 ],
-                "summary": "Списание остатков (внутренний)",
+                "summary": "Резервирование остатков (внутренний)",
                 "parameters": [
                     {
                         "type": "string",
@@ -1905,13 +1978,16 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/handlers.DecreaseStockRequest"
+                            "$ref": "#/definitions/handlers.StockRequest"
                         }
                     }
                 ],
                 "responses": {
-                    "204": {
-                        "description": "No Content"
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ReserveStockResponse"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
@@ -1939,6 +2015,59 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/internal/stock/restore": {
+            "post": {
+                "description": "Возвращает на склад ранее зарезервированные товары (отмена или сбой заказа). Только для сервисов (X-Internal-Token).",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "internal"
+                ],
+                "summary": "Возврат остатков (внутренний)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Внутренний токен",
+                        "name": "X-Internal-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Позиции",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.StockRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -1957,17 +2086,6 @@ const docTemplate = `{
                 }
             }
         },
-        "handlers.DecreaseStockRequest": {
-            "type": "object",
-            "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/models.StockItem"
-                    }
-                }
-            }
-        },
         "handlers.ErrorResponse": {
             "type": "object",
             "properties": {
@@ -1978,6 +2096,17 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "product not found"
+                }
+            }
+        },
+        "handlers.ReserveStockResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.ReservedItem"
+                    }
                 }
             }
         },
@@ -2004,6 +2133,17 @@ const docTemplate = `{
                 "total": {
                     "type": "integer",
                     "example": 42
+                }
+            }
+        },
+        "handlers.StockRequest": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.StockItem"
+                    }
                 }
             }
         },
@@ -2052,6 +2192,11 @@ const docTemplate = `{
         },
         "models.CartItemWithProduct": {
             "type": "object",
+            "required": [
+                "product_name",
+                "product_price",
+                "total_price"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -2077,7 +2222,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total_price": {
-                    "description": "quantity * price",
                     "type": "number"
                 },
                 "updated_at": {
@@ -2091,9 +2235,17 @@ const docTemplate = `{
         },
         "models.Category": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "name",
+                "slug",
+                "sort_order"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "description": {
                     "type": "string"
@@ -2124,9 +2276,17 @@ const docTemplate = `{
         },
         "models.CategoryWithCount": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "name",
+                "slug",
+                "sort_order"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "description": {
                     "type": "string"
@@ -2256,6 +2416,15 @@ const docTemplate = `{
         },
         "models.DeliveryAddress": {
             "type": "object",
+            "required": [
+                "address",
+                "created_at",
+                "id",
+                "is_default",
+                "name",
+                "updated_at",
+                "user_id"
+            ],
             "properties": {
                 "address": {
                     "type": "string",
@@ -2265,23 +2434,21 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "entrance": {
-                    "type": "string",
-                    "example": "2"
+                    "type": "string"
                 },
                 "floor": {
-                    "type": "string",
-                    "example": "4"
+                    "type": "string"
                 },
                 "id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "intercom": {
-                    "type": "string",
-                    "example": "15"
+                    "type": "string"
                 },
                 "is_default": {
                     "type": "boolean"
@@ -2291,7 +2458,8 @@ const docTemplate = `{
                     "example": "Дом"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "user_id": {
                     "type": "string",
@@ -2301,6 +2469,9 @@ const docTemplate = `{
         },
         "models.FavoriteStatus": {
             "type": "object",
+            "required": [
+                "is_favorite"
+            ],
             "properties": {
                 "is_favorite": {
                     "type": "boolean"
@@ -2309,9 +2480,19 @@ const docTemplate = `{
         },
         "models.FavoriteWithProduct": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "product_id",
+                "product_name",
+                "product_price",
+                "product_slug",
+                "user_id"
+            ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "id": {
                     "type": "string",
@@ -2341,13 +2522,30 @@ const docTemplate = `{
         },
         "models.Product": {
             "type": "object",
+            "required": [
+                "category_id",
+                "created_at",
+                "id",
+                "is_active",
+                "is_featured",
+                "name",
+                "price",
+                "rating",
+                "shop_id",
+                "slug",
+                "stock",
+                "unit",
+                "updated_at",
+                "views_count"
+            ],
             "properties": {
                 "category_id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "description": {
                     "type": "string"
@@ -2400,7 +2598,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "tags": {
-                    "description": "used for semantic search",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -2411,7 +2608,8 @@ const docTemplate = `{
                     "example": "букет"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "views_count": {
                     "type": "integer"
@@ -2431,14 +2629,62 @@ const docTemplate = `{
                 }
             }
         },
+        "models.ReservedItem": {
+            "type": "object",
+            "required": [
+                "name",
+                "price",
+                "product_id",
+                "quantity",
+                "shop_id"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Букет из 25 роз"
+                },
+                "packaging": {
+                    "type": "string",
+                    "example": "Крафт"
+                },
+                "price": {
+                    "type": "number",
+                    "example": 2500
+                },
+                "product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "quantity": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "shop_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
         "models.ReviewWithUser": {
             "type": "object",
+            "required": [
+                "comment",
+                "created_at",
+                "id",
+                "is_approved",
+                "product_id",
+                "rating",
+                "updated_at",
+                "user_id",
+                "user_name"
+            ],
             "properties": {
                 "comment": {
                     "type": "string"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "id": {
                     "type": "string",
@@ -2467,17 +2713,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "reply_created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "reply_updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "shop_id": {
                     "type": "string",
                     "format": "uuid"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "user_avatar": {
                     "type": "string"

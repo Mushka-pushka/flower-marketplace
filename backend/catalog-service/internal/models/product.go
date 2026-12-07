@@ -17,26 +17,26 @@ const (
 
 // Product is a flower or a bouquet offered by a shop.
 type Product struct {
-	ID          uuid.UUID `json:"id" db:"id" format:"uuid"`
-	ShopID      uuid.UUID `json:"shop_id" db:"shop_id" format:"uuid"`
+	ID          uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	ShopID      uuid.UUID `json:"shop_id" db:"shop_id" format:"uuid" binding:"required"`
 	ShopName    string    `json:"shop_name,omitempty" db:"-"`
-	CategoryID  uuid.UUID `json:"category_id" db:"category_id" format:"uuid"`
-	Name        string    `json:"name" db:"name" example:"Букет из 25 красных роз"`
-	Slug        string    `json:"slug" db:"slug" example:"buket-25-krasnyh-roz"`
+	CategoryID  uuid.UUID `json:"category_id" db:"category_id" format:"uuid" binding:"required"`
+	Name        string    `json:"name" db:"name" example:"Букет из 25 красных роз" binding:"required"`
+	Slug        string    `json:"slug" db:"slug" example:"buket-25-krasnyh-roz" binding:"required"`
 	Description string    `json:"description,omitempty" db:"description"`
-	Price       float64   `json:"price" db:"price" example:"89.90"`
+	Price       float64   `json:"price" db:"price" example:"89.90" binding:"required"`
 	OldPrice    *float64  `json:"old_price,omitempty" db:"old_price"`
-	Stock       int       `json:"stock" db:"stock"`
-	Unit        string    `json:"unit" db:"unit" example:"букет"`
+	Stock       int       `json:"stock" db:"stock" binding:"required"`
+	Unit        string    `json:"unit" db:"unit" example:"букет" binding:"required"`
 	Packaging   string    `json:"packaging,omitempty" db:"packaging"`
-	Tags        []string  `json:"tags" db:"tags"` // used for semantic search
-	IsActive    bool      `json:"is_active" db:"is_active"`
-	IsFeatured  bool      `json:"is_featured" db:"is_featured"`
-	Rating      float64   `json:"rating" db:"rating"`
-	ViewsCount  int       `json:"views_count" db:"views_count"`
+	Tags        []string  `json:"tags" db:"tags"`
+	IsActive    bool      `json:"is_active" db:"is_active" binding:"required"`
+	IsFeatured  bool      `json:"is_featured" db:"is_featured" binding:"required"`
+	Rating      float64   `json:"rating" db:"rating" binding:"required"`
+	ViewsCount  int       `json:"views_count" db:"views_count" binding:"required"`
 	Images      []string  `json:"images,omitempty" db:"-"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at" db:"updated_at"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt   time.Time `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // ProductImage is a photo of a product.
@@ -113,10 +113,10 @@ type StockItem struct {
 
 // ReservedItem is a reserved stock line with the data the order service needs to price an order.
 type ReservedItem struct {
-	ProductID uuid.UUID `json:"product_id" format:"uuid"`
-	ShopID    uuid.UUID `json:"shop_id" format:"uuid"`
-	Name      string    `json:"name" example:"Букет из 25 роз"`
+	ProductID uuid.UUID `json:"product_id" format:"uuid" binding:"required"`
+	ShopID    uuid.UUID `json:"shop_id" format:"uuid" binding:"required"`
+	Name      string    `json:"name" example:"Букет из 25 роз" binding:"required"`
 	Packaging string    `json:"packaging,omitempty" example:"Крафт"`
-	Price     float64   `json:"price" example:"2500"`
-	Quantity  int       `json:"quantity" example:"2"`
+	Price     float64   `json:"price" example:"2500" binding:"required"`
+	Quantity  int       `json:"quantity" example:"2" binding:"required"`
 }

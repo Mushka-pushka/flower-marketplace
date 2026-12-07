@@ -8,14 +8,14 @@ import (
 
 // Category is a product category.
 type Category struct {
-	ID          uuid.UUID  `json:"id" db:"id" format:"uuid"`
-	Name        string     `json:"name" db:"name" example:"Розы"`
-	Slug        string     `json:"slug" db:"slug" example:"rozy"`
+	ID          uuid.UUID  `json:"id" db:"id" format:"uuid" binding:"required"`
+	Name        string     `json:"name" db:"name" example:"Розы" binding:"required"`
+	Slug        string     `json:"slug" db:"slug" example:"rozy" binding:"required"`
 	Description string     `json:"description,omitempty" db:"description"`
 	ParentID    *uuid.UUID `json:"parent_id,omitempty" db:"parent_id" format:"uuid"`
 	ImageURL    string     `json:"image_url,omitempty" db:"image_url"`
-	SortOrder   int        `json:"sort_order" db:"sort_order"`
-	CreatedAt   time.Time  `json:"created_at" db:"created_at"`
+	SortOrder   int        `json:"sort_order" db:"sort_order" binding:"required"`
+	CreatedAt   time.Time  `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
 
 // CategoryWithCount is a category with the number of its products.

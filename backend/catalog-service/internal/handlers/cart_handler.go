@@ -60,6 +60,7 @@ func (h *CartHandler) GetCart(w http.ResponseWriter, r *http.Request) {
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/cart/items [post]
 func (h *CartHandler) AddItem(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)
@@ -88,6 +89,7 @@ func (h *CartHandler) AddItem(w http.ResponseWriter, r *http.Request) {
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/cart/items/{productId} [put]
 func (h *CartHandler) SetQuantity(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)

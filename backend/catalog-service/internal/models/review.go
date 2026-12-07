@@ -8,25 +8,25 @@ import (
 
 // Review is a customer review of a product, optionally answered by the seller.
 type Review struct {
-	ID             uuid.UUID  `json:"id" db:"id" format:"uuid"`
-	ProductID      uuid.UUID  `json:"product_id" db:"product_id" format:"uuid"`
-	UserID         uuid.UUID  `json:"user_id" db:"user_id" format:"uuid"`
+	ID             uuid.UUID  `json:"id" db:"id" format:"uuid" binding:"required"`
+	ProductID      uuid.UUID  `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
+	UserID         uuid.UUID  `json:"user_id" db:"user_id" format:"uuid" binding:"required"`
 	OrderID        *uuid.UUID `json:"order_id,omitempty" db:"order_id" format:"uuid"`
-	Rating         int        `json:"rating" db:"rating" minimum:"1" maximum:"5"`
-	Comment        string     `json:"comment" db:"comment"`
-	IsApproved     bool       `json:"is_approved" db:"is_approved"`
+	Rating         int        `json:"rating" db:"rating" minimum:"1" maximum:"5" binding:"required"`
+	Comment        string     `json:"comment" db:"comment" binding:"required"`
+	IsApproved     bool       `json:"is_approved" db:"is_approved" binding:"required"`
 	Reply          *string    `json:"reply,omitempty" db:"reply"`
-	ReplyCreatedAt *time.Time `json:"reply_created_at,omitempty" db:"reply_created_at"`
-	ReplyUpdatedAt *time.Time `json:"reply_updated_at,omitempty" db:"reply_updated_at"`
-	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at" db:"updated_at"`
+	ReplyCreatedAt *time.Time `json:"reply_created_at,omitempty" db:"reply_created_at" format:"date-time"`
+	ReplyUpdatedAt *time.Time `json:"reply_updated_at,omitempty" db:"reply_updated_at" format:"date-time"`
+	CreatedAt      time.Time  `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt      time.Time  `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // ReviewWithUser is a review enriched with the author's public data.
 // The author's email is intentionally not exposed.
 type ReviewWithUser struct {
 	Review
-	UserName    string     `json:"user_name"`
+	UserName    string     `json:"user_name" binding:"required"`
 	UserAvatar  *string    `json:"user_avatar,omitempty"`
 	ProductName string     `json:"product_name,omitempty"`
 	ShopID      *uuid.UUID `json:"shop_id,omitempty" format:"uuid"`

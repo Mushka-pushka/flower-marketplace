@@ -19,6 +19,7 @@ func NewCategoryHandler(categories *service.CategoryService) *CategoryHandler {
 
 // List godoc
 // @Summary      Список категорий
+// @Description  Поле product_count присутствует только при with_count=true
 // @Tags         categories
 // @Produce      json
 // @Param        with_count query boolean false "Добавить число товаров в каждой категории"
@@ -78,6 +79,7 @@ func (h *CategoryHandler) AdminGet(w http.ResponseWriter, r *http.Request) {
 // @Failure      401 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /admin/categories [post]
 func (h *CategoryHandler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 	var req models.CreateCategoryRequest
@@ -107,6 +109,7 @@ func (h *CategoryHandler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /admin/categories/{id} [put]
 func (h *CategoryHandler) AdminUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathUUID(w, r, "id")

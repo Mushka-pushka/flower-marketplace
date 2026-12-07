@@ -50,6 +50,7 @@ func (h *AddressHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Success      201 {object} models.DeliveryAddress
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/addresses [post]
 func (h *AddressHandler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)
@@ -81,6 +82,7 @@ func (h *AddressHandler) Create(w http.ResponseWriter, r *http.Request) {
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/addresses/{id} [put]
 func (h *AddressHandler) Update(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)

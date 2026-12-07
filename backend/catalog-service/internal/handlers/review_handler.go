@@ -68,6 +68,7 @@ func (h *ReviewHandler) ListProductReviews(w http.ResponseWriter, r *http.Reques
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/products/{id}/reviews [post]
 func (h *ReviewHandler) CreateReview(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)
@@ -123,6 +124,7 @@ func (h *ReviewHandler) ListMyReviews(w http.ResponseWriter, r *http.Request) {
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/reviews/{id} [put]
 func (h *ReviewHandler) UpdateReview(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUserID(w, r)
@@ -222,6 +224,7 @@ func (h *ReviewHandler) SellerListReviews(w http.ResponseWriter, r *http.Request
 // @Failure      401 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Router       /catalog/seller/reviews/{id}/reply [put]
 func (h *ReviewHandler) SellerSetReply(w http.ResponseWriter, r *http.Request) {
 	sellerID, ok := currentUserID(w, r)

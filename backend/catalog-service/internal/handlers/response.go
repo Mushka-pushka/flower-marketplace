@@ -71,10 +71,15 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// decodeJSON reads a JSON body and writes a 400 response on failure.
+// decodeJSON reads a JSON body and writes a 400/413 response on failure.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			respondError(w, http.StatusRequestEntityTooLarge, "request body is too large")
+			return false
+		}
 		respondError(w, http.StatusBadRequest, "invalid request body")
 		return false
 	}

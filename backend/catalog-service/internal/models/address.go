@@ -9,17 +9,17 @@ import (
 
 // DeliveryAddress is a saved delivery address of a user.
 type DeliveryAddress struct {
-	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
-	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid"`
-	Name      string    `json:"name" db:"name" example:"Дом"`
-	Address   string    `json:"address" db:"address" example:"г. Гомель, ул. Советская, 10, кв. 5"`
-	Entrance  string    `json:"entrance,omitempty" db:"entrance" example:"2"`
-	Floor     string    `json:"floor,omitempty" db:"floor" example:"4"`
-	Intercom  string    `json:"intercom,omitempty" db:"intercom" example:"15"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid" binding:"required"`
+	Name      string    `json:"name" db:"name" example:"Дом" binding:"required"`
+	Address   string    `json:"address" db:"address" example:"г. Гомель, ул. Советская, 10, кв. 5" binding:"required"`
+	Entrance  string    `json:"entrance,omitempty" db:"entrance"`
+	Floor     string    `json:"floor,omitempty" db:"floor"`
+	Intercom  string    `json:"intercom,omitempty" db:"intercom"`
 	Comment   string    `json:"comment,omitempty" db:"comment"`
-	IsDefault bool      `json:"is_default" db:"is_default"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	IsDefault bool      `json:"is_default" db:"is_default" binding:"required"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // CreateAddressRequest is the payload for creating an address.
