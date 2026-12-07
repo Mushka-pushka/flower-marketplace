@@ -15,37 +15,6 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/health": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "system"
-                ],
-                "summary": "Проверка состояния",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/payments": {
             "post": {
                 "security": [
@@ -108,6 +77,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -295,6 +270,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "Service Unavailable",
                         "schema": {
@@ -321,6 +302,10 @@ const docTemplate = `{
         },
         "models.CreatePaymentRequest": {
             "type": "object",
+            "required": [
+                "order_id",
+                "payment_method"
+            ],
             "properties": {
                 "order_id": {
                     "type": "string",
@@ -338,6 +323,12 @@ const docTemplate = `{
         },
         "models.PayRequest": {
             "type": "object",
+            "required": [
+                "card_number",
+                "cvc",
+                "exp_month",
+                "exp_year"
+            ],
             "properties": {
                 "card_number": {
                     "type": "string",
@@ -365,6 +356,19 @@ const docTemplate = `{
         },
         "models.Payment": {
             "type": "object",
+            "required": [
+                "amount",
+                "attempts",
+                "created_at",
+                "currency",
+                "customer_id",
+                "id",
+                "order_id",
+                "payment_method",
+                "provider",
+                "status",
+                "updated_at"
+            ],
             "properties": {
                 "amount": {
                     "type": "number",
@@ -382,10 +386,12 @@ const docTemplate = `{
                     "example": "4242"
                 },
                 "completed_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "currency": {
                     "type": "string",
@@ -396,7 +402,8 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "failure_code": {
                     "type": "string",
@@ -429,7 +436,8 @@ const docTemplate = `{
                     "example": "sandbox"
                 },
                 "refunded_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "status": {
                     "type": "string",
@@ -446,7 +454,8 @@ const docTemplate = `{
                     "example": "txn_sbx_9f2c4a1b7d3e"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 }
             }
         }

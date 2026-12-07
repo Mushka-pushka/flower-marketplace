@@ -29,6 +29,7 @@ func NewPaymentHandler(payments *service.PaymentService) *PaymentHandler {
 // @Success      201 {object} models.Payment
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
 // @Failure      503 {object} ErrorResponse
@@ -62,6 +63,7 @@ func (h *PaymentHandler) CreatePayment(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} models.Payment
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse
 // @Failure      503 {object} ErrorResponse

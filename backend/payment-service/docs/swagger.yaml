@@ -20,6 +20,9 @@ definitions:
         - cash
         example: card
         type: string
+    required:
+    - order_id
+    - payment_method
     type: object
   models.PayRequest:
     properties:
@@ -40,6 +43,11 @@ definitions:
       exp_year:
         example: 2030
         type: integer
+    required:
+    - card_number
+    - cvc
+    - exp_month
+    - exp_year
     type: object
   models.Payment:
     properties:
@@ -55,8 +63,10 @@ definitions:
         example: "4242"
         type: string
       completed_at:
+        format: date-time
         type: string
       created_at:
+        format: date-time
         type: string
       currency:
         example: RUB
@@ -65,6 +75,7 @@ definitions:
         format: uuid
         type: string
       expires_at:
+        format: date-time
         type: string
       failure_code:
         example: insufficient_funds
@@ -89,6 +100,7 @@ definitions:
         example: sandbox
         type: string
       refunded_at:
+        format: date-time
         type: string
       status:
         enum:
@@ -102,7 +114,20 @@ definitions:
         example: txn_sbx_9f2c4a1b7d3e
         type: string
       updated_at:
+        format: date-time
         type: string
+    required:
+    - amount
+    - attempts
+    - created_at
+    - currency
+    - customer_id
+    - id
+    - order_id
+    - payment_method
+    - provider
+    - status
+    - updated_at
     type: object
 host: localhost:8084
 info:
@@ -112,26 +137,6 @@ info:
   title: Flower Marketplace Payment Service API
   version: "1.0"
 paths:
-  /health:
-    get:
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "503":
-          description: Service Unavailable
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Проверка состояния
-      tags:
-      - system
   /payments:
     post:
       consumes:
@@ -172,6 +177,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "503":
@@ -261,6 +270,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "503":
