@@ -85,6 +85,7 @@ definitions:
   models.CartItemWithProduct:
     properties:
       created_at:
+        format: date-time
         type: string
       id:
         format: uuid
@@ -103,14 +104,21 @@ definitions:
       total_price:
         type: number
       updated_at:
+        format: date-time
         type: string
       user_id:
         format: uuid
         type: string
     required:
+    - created_at
+    - id
+    - product_id
     - product_name
     - product_price
+    - quantity
     - total_price
+    - updated_at
+    - user_id
     type: object
   models.Category:
     properties:

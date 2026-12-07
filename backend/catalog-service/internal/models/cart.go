@@ -8,12 +8,12 @@ import (
 
 // CartItem is a product placed in a user's cart.
 type CartItem struct {
-	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
-	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid"`
-	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
-	Quantity  int       `json:"quantity" db:"quantity"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	UserID    uuid.UUID `json:"user_id" db:"user_id" format:"uuid" binding:"required"`
+	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
+	Quantity  int       `json:"quantity" db:"quantity" binding:"required"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // CartItemWithProduct is a cart item enriched with product data.

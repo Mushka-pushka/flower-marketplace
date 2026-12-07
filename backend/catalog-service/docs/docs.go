@@ -2193,13 +2193,20 @@ const docTemplate = `{
         "models.CartItemWithProduct": {
             "type": "object",
             "required": [
+                "created_at",
+                "id",
+                "product_id",
                 "product_name",
                 "product_price",
-                "total_price"
+                "quantity",
+                "total_price",
+                "updated_at",
+                "user_id"
             ],
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "id": {
                     "type": "string",
@@ -2225,7 +2232,8 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "user_id": {
                     "type": "string",
