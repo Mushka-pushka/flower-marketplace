@@ -19,48 +19,28 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts'
-import { useAuth } from '../context/AuthContext'
-import { toast } from 'react-hot-toast'
-
-// Типы данных
-interface SellerAnalytics {
-  total_orders: number
-  total_revenue: number
-  completed_orders: number
-  cancelled_orders: number
-  average_order_sum: number
-}
-
-interface StatusStats {
-  status: string
-  count: number
-}
-
-interface PopularProduct {
-  product_id: string
-  product_name: string
-  total_sold: number
-  total_revenue: number
-  orders_count: number
-}
-
-interface SalesDay {
-  date: string
-  orders_count: number
-  revenue: number
-}
+import {
+  getSellerAnalytics,
+  getStatusStats,
+  getPopularProducts,
+  getSalesDynamics,
+} from '../api/analytics.api'
+import type {
+  SellerAnalytics,
+  StatusStat,
+  PopularProduct,
+  SalesDay,
+} from '../api/analytics.api'
+import { CURRENCY } from '../constants'
 
 const SellerAnalyticsPage = () => {
-  const { user } = useAuth()
-  const [shopId, setShopId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [analytics, setAnalytics] = useState<SellerAnalytics | null>(null)
-  const [statusStats, setStatusStats] = useState<StatusStats[]>([])
+  const [statusStats, setStatusStats] = useState<StatusStat[]>([])
   const [popularProducts, setPopularProducts] = useState<PopularProduct[]>([])
   const [salesDynamics, setSalesDynamics] = useState<SalesDay[]>([])
   const [period, setPeriod] = useState(30)
 
-  // Цвета для диаграммы статусов
   const STATUS_COLORS: Record<string, string> = {
     pending: '#FBBF24',
     confirmed: '#3B82F6',
@@ -84,61 +64,34 @@ const SellerAnalyticsPage = () => {
   }
 
   useEffect(() => {
-    if (user?.shop_id) {
-      setShopId(user.shop_id)
-    } else {
-      setShopId('66e67740-0bca-4634-8bf2-f8da3042c0dc')
+    let cancelled = false
+    const fetchAnalytics = async () => {
+      try {
+        setLoading(true)
+        const [a, s, p, d] = await Promise.all([
+          getSellerAnalytics(),
+          getStatusStats(),
+          getPopularProducts(5),
+          getSalesDynamics(period),
+        ])
+        if (cancelled) return
+        setAnalytics(a)
+        setStatusStats(s)
+        setPopularProducts(p)
+        setSalesDynamics(d)
+      } catch {
+        // Ошибку уже покажет глобальный интерсептор
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
-  }, [user])
 
-  useEffect(() => {
-    if (shopId) {
-      fetchAnalytics()
+    fetchAnalytics()
+
+    return () => {
+      cancelled = true
     }
-  }, [shopId, period])
-
-  const fetchAnalytics = async () => {
-    if (!shopId) return
-
-    try {
-      setLoading(true)
-
-      const [analyticsRes, statusRes, popularRes, dynamicsRes] = await Promise.all([
-        fetch(`http://localhost:8080/api/v1/analytics/seller?shop_id=${shopId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        }),
-        fetch(`http://localhost:8080/api/v1/analytics/statuses?shop_id=${shopId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        }),
-        fetch(`http://localhost:8080/api/v1/analytics/popular?shop_id=${shopId}&limit=5`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        }),
-        fetch(`http://localhost:8080/api/v1/analytics/dynamics?shop_id=${shopId}&days=${period}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        }),
-      ])
-
-      if (!analyticsRes.ok) throw new Error('Failed to fetch analytics')
-      if (!statusRes.ok) throw new Error('Failed to fetch status stats')
-      if (!popularRes.ok) throw new Error('Failed to fetch popular products')
-      if (!dynamicsRes.ok) throw new Error('Failed to fetch sales dynamics')
-
-      const analyticsData = await analyticsRes.json()
-      const statusData = await statusRes.json()
-      const popularData = await popularRes.json()
-      const dynamicsData = await dynamicsRes.json()
-
-      setAnalytics(analyticsData)
-      setStatusStats(Array.isArray(statusData) ? statusData : [])
-      setPopularProducts(Array.isArray(popularData) ? popularData : [])
-      setSalesDynamics(Array.isArray(dynamicsData) ? dynamicsData : [])
-    } catch (error) {
-      console.error('Ошибка загрузки аналитики:', error)
-      toast.error('Не удалось загрузить данные аналитики')
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [period])
 
   if (loading) {
     return <div className="text-center py-8 text-gray-400">Загрузка аналитики...</div>
@@ -155,7 +108,7 @@ const SellerAnalyticsPage = () => {
       <div className="flex items-center gap-4">
         <span className="text-sm font-medium text-[#1C1C1C] flex items-center gap-1">
           <FaCalendarAlt className="text-[#8A9A86]" />
-          Период:
+          Период графика динамики:
         </span>
         <select
           value={period}
@@ -190,7 +143,7 @@ const SellerAnalyticsPage = () => {
               </div>
               <div>
                 <p className="text-sm text-gray-400">Выручка</p>
-                <p className="text-2xl font-bold text-[#1C1C1C]">{analytics.total_revenue} BYN</p>
+                <p className="text-2xl font-bold text-[#1C1C1C]">{analytics.total_revenue} {CURRENCY}</p>
               </div>
             </div>
           </div>
@@ -212,7 +165,7 @@ const SellerAnalyticsPage = () => {
               </div>
               <div>
                 <p className="text-sm text-gray-400">Средний чек</p>
-                <p className="text-2xl font-bold text-[#1C1C1C]">{analytics.average_order_sum} BYN</p>
+                <p className="text-2xl font-bold text-[#1C1C1C]">{analytics.average_order_sum} {CURRENCY}</p>
               </div>
             </div>
           </div>
@@ -278,7 +231,7 @@ const SellerAnalyticsPage = () => {
                     </p>
                   </div>
                   <span className="text-sm font-bold text-[#8A9A86]">
-                    {product.total_revenue} BYN
+                    {product.total_revenue} {CURRENCY}
                   </span>
                 </div>
               ))}
@@ -305,7 +258,7 @@ const SellerAnalyticsPage = () => {
                 <YAxis
                   yAxisId="left"
                   tick={{ fontSize: 12 }}
-                  tickFormatter={(value: number) => `${value} BYN`}
+                  tickFormatter={(value: number) => `${value} ${CURRENCY}`}
                 />
                 <YAxis
                   yAxisId="right"
@@ -315,16 +268,16 @@ const SellerAnalyticsPage = () => {
                 />
                 <Tooltip
                   formatter={(value, name) => {
-                    if (name === 'revenue') return [`${value} BYN`, 'Выручка']
+                    if (name === 'revenue') return [`${value} ${CURRENCY}`, 'Выручка']
                     if (name === 'orders_count') return [`${value} заказов`, 'Заказы']
                     return [value, name]
                   }}
                   labelFormatter={(label) => {
                     if (typeof label === 'string') {
-                     return new Date(label).toLocaleDateString('ru-RU')
+                      return new Date(label).toLocaleDateString('ru-RU')
                     }
                     return label
-                   }}   
+                  }}
                 />
                 <Legend />
                 <Line

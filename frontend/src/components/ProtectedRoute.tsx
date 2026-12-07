@@ -1,29 +1,25 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { useAuth } from '../context/AuthContext'
 
 interface ProtectedRouteProps {
-  children: React.ReactNode
-  allowedRoles?: string[] // роли, которым разрешён доступ
+  children: ReactNode
+  allowedRoles?: Array<'customer' | 'seller' | 'admin'>
 }
 
 const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
-  const userStr = localStorage.getItem('user')
-  const token = localStorage.getItem('access_token')
+  const { user, isLoading } = useAuth()
+  const location = useLocation()
 
-  if (!token) {
-    return <Navigate to="/login" replace />
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-24 text-gray-400">Загрузка...</div>
   }
-
-  if (allowedRoles && allowedRoles.length > 0) {
-    try {
-      const user = JSON.parse(userStr || '{}')
-      if (!user.role || !allowedRoles.includes(user.role)) {
-        return <Navigate to="/" replace />
-      }
-    } catch {
-      return <Navigate to="/login" replace />
-    }
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
-
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/" replace />
+  }
   return <>{children}</>
 }
 

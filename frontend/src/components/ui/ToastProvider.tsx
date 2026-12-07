@@ -4,6 +4,7 @@ const ToastProvider = () => {
   return (
     <Toaster
       position="top-right"
+      containerStyle={{ zIndex: 20000 }}
       toastOptions={{
         duration: 3000,
         style: {

@@ -18,11 +18,10 @@ const HeaderCustomer = () => {
   return (
     <header className="bg-white border-b border-gray-100 sticky top-0 z-40 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
       <div className="max-w-7xl mx-auto px-4 py-5 flex justify-between items-center">
-        {/* Логотип */}
+        {/* Логотип (без дублей) */}
         <Link to="/" className="text-2xl md:text-3xl font-bold text-[#1C1C1C] flex items-center gap-2">
           <FaLeaf className="text-[#8A9A86] text-2xl" />
-          <span className="hidden sm:inline">FlowMarket</span>
-          <span className="sm:hidden">FlowMarket</span>
+          <span>FlowMarket</span>
         </Link>
 
         {/* Десктопное меню */}
@@ -42,6 +41,7 @@ const HeaderCustomer = () => {
               <Link to="/profile" className="hover:text-[#8A9A86] transition text-xl" title="Профиль">
                 <FaUser />
               </Link>
+              {/* Корзина возвращена в ветку user */}
               <Link to="/cart" className="relative hover:text-[#8A9A86] transition text-xl" title="Корзина">
                 <FaShoppingCart />
                 {totalItems > 0 && (
@@ -80,16 +80,18 @@ const HeaderCustomer = () => {
           <Link to="/catalog" onClick={closeMenu} className="flex items-center gap-3 text-[#1C1C1C] hover:text-[#8A9A86] transition py-2">
             <FaBook /> Каталог
           </Link>
+
           {user ? (
             <>
+              {/* Корзина в мобильном меню (возвращена в ветку user) */}
+              <Link to="/cart" onClick={closeMenu} className="flex items-center gap-3 text-[#1C1C1C] hover:text-[#8A9A86] transition py-2">
+                <FaShoppingCart /> Корзина {totalItems > 0 && `(${totalItems})`}
+              </Link>
               <Link to="/favorites" onClick={closeMenu} className="flex items-center gap-3 text-[#1C1C1C] hover:text-[#8A9A86] transition py-2">
                 <FaHeart /> Избранное
               </Link>
               <Link to="/profile" onClick={closeMenu} className="flex items-center gap-3 text-[#1C1C1C] hover:text-[#8A9A86] transition py-2">
                 <FaUser /> Профиль
-              </Link>
-              <Link to="/cart" onClick={closeMenu} className="flex items-center gap-3 text-[#1C1C1C] hover:text-[#8A9A86] transition py-2">
-                <FaShoppingCart /> Корзина {totalItems > 0 && `(${totalItems})`}
               </Link>
               <button 
                 onClick={() => { logout(); closeMenu(); }} 

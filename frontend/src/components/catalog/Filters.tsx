@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FaFilter, FaUndo } from 'react-icons/fa'
 import { getCategories } from '../../api/catalog.api'
 import type { Category } from '../../api/catalog.api'
+import type { ReactElement } from 'react'
 
 interface FiltersProps {
   onFilter: (filters: {
@@ -26,6 +27,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
   const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice?.toString() || '')
   const [sortBy, setSortBy] = useState(initialFilters.sortBy || 'relevance')
 
+  // Загрузка категорий
   useEffect(() => {
     const fetchCategories = async () => {
       try {
@@ -41,6 +43,14 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
     }
     fetchCategories()
   }, [])
+
+  // Синхронизация при изменении initialFilters (например, кнопка "Назад" в браузере)
+  useEffect(() => {
+    setSelectedCategory(initialFilters.category || '')
+    setMinPrice(initialFilters.minPrice?.toString() || '')
+    setMaxPrice(initialFilters.maxPrice?.toString() || '')
+    setSortBy(initialFilters.sortBy || 'relevance')
+  }, [initialFilters])
 
   const applyFilters = () => {
     onFilter({
@@ -64,9 +74,50 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
     })
   }
 
+  // Валидация: разрешаем только цифры и одну точку
   const handlePriceChange = (value: string, setter: (val: string) => void) => {
-    const cleaned = value.replace(/[^0-9.]/g, '')
-    setter(cleaned)
+    if (/^\d*\.?\d*$/.test(value)) {
+      setter(value)
+    }
+  }
+
+  // Группировка категорий для выпадающего списка (родитель + дочерние с отступом)
+  const renderCategories = () => {
+    const parents = categories.filter((c) => !c.parent_id)
+    const children = categories.filter((c) => c.parent_id)
+
+    const options: ReactElement[] = []
+
+    parents.forEach((parent) => {
+      options.push(
+        <option key={parent.id} value={parent.slug}>
+          {parent.name}
+        </option>
+      )
+      
+      children
+        .filter((c) => c.parent_id === parent.id)
+        .forEach((child) => {
+          options.push(
+            <option key={child.id} value={child.slug}>
+              &nbsp;&nbsp;— {child.name}
+            </option>
+          )
+        })
+    })
+
+    // Фоллбэк: если нет parent_id (все плоские)
+    if (parents.length === 0 && children.length > 0) {
+      children.forEach((cat) => {
+        options.push(
+          <option key={cat.id} value={cat.slug}>
+            {cat.name}
+          </option>
+        )
+      })
+    }
+
+    return options
   }
 
   return (
@@ -83,11 +134,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
             <option value="">
               {loadingCategories ? 'Загрузка категорий...' : 'Все категории'}
             </option>
-            {!loadingCategories && Array.isArray(categories) && categories.map((cat) => (
-              <option key={cat.id} value={cat.slug}>
-                {cat.name}
-              </option>
-            ))}
+            {!loadingCategories && renderCategories()}
           </select>
         </div>
 

@@ -9,10 +9,21 @@ import {
   FaSave,
   FaImage,
 } from 'react-icons/fa'
-import { getSellerProducts, createSellerProduct, updateSellerProduct, deleteSellerProduct } from '../api/catalog.api'
-import { getCategories } from '../api/catalog.api'
+import { 
+  getSellerProducts, 
+  createSellerProduct, 
+  updateSellerProduct, 
+  deleteSellerProduct,
+  replaceProductImages, 
+  getCategories 
+} from '../api/catalog.api'
 import type { Product, Category } from '../api/catalog.api'
 import { toast } from 'react-hot-toast'
+import { assetUrl } from '../api/session'
+import { ASSET_ORIGINS, CURRENCY } from '../constants'
+
+const MAX_IMAGES = 5
+const MAX_FILE_SIZE_MB = 5
 
 const SellerProductsPage = () => {
   const [products, setProducts] = useState<Product[]>([])
@@ -23,7 +34,6 @@ const SellerProductsPage = () => {
   const [submitting, setSubmitting] = useState(false)
   const [selectedImages, setSelectedImages] = useState<File[]>([])
   const [imagePreviews, setImagePreviews] = useState<string[]>([])
-  const [existingImagesToDelete, setExistingImagesToDelete] = useState<string[]>([])
 
   // Форма
   const [form, setForm] = useState({
@@ -77,7 +87,6 @@ const SellerProductsPage = () => {
     })
     setSelectedImages([])
     setImagePreviews([])
-    setExistingImagesToDelete([])
     setEditingProduct(null)
   }
 
@@ -88,7 +97,6 @@ const SellerProductsPage = () => {
 
   const handleOpenEdit = (product: Product) => {
     setEditingProduct(product)
-    setExistingImagesToDelete([])
     setForm({
       name: product.name || '',
       description: product.description || '',
@@ -109,11 +117,20 @@ const SellerProductsPage = () => {
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
-    const currentCount = selectedImages.length + (editingProduct?.images?.length || 0)
-    if (files.length + currentCount > 5) {
-      toast.error('Можно загрузить не более 5 фото')
+    
+    // Проверка количества
+    if (files.length + selectedImages.length > MAX_IMAGES) {
+      toast.error(`Можно загрузить не более ${MAX_IMAGES} фото`)
       return
     }
+
+    // Проверка размера
+    const oversized = files.find(f => f.size > MAX_FILE_SIZE_MB * 1024 * 1024)
+    if (oversized) {
+      toast.error(`Файл "${oversized.name}" превышает ${MAX_FILE_SIZE_MB} МБ`)
+      return
+    }
+
     setSelectedImages([...selectedImages, ...files])
     const previews = files.map((file) => URL.createObjectURL(file))
     setImagePreviews([...imagePreviews, ...previews])
@@ -124,45 +141,53 @@ const SellerProductsPage = () => {
     setImagePreviews(imagePreviews.filter((_, i) => i !== index))
   }
 
-  const removeExistingImage = (index: number) => {
-    if (!editingProduct?.images) return
-    const imageToRemove = editingProduct.images[index]
-    setExistingImagesToDelete([...existingImagesToDelete, imageToRemove])
-    // Удаляем из списка отображаемых
-    const updatedImages = editingProduct.images.filter((_, i) => i !== index)
-    setEditingProduct({ ...editingProduct, images: updatedImages })
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
 
     try {
-      const formData = new FormData()
-      formData.append('name', form.name)
-      formData.append('description', form.description)
-      formData.append('price', form.price)
-      if (form.old_price) formData.append('old_price', form.old_price)
-      formData.append('stock', form.stock)
-      formData.append('category_id', form.category_id)
-      formData.append('unit', form.unit)
-      formData.append('packaging', form.packaging)
-      formData.append('tags', form.tags)
-      formData.append('is_active', String(form.is_active))
-      formData.append('is_featured', String(form.is_featured))
-
-      selectedImages.forEach((file) => {
-        formData.append('images', file)
-      })
-
-      if (existingImagesToDelete.length > 0) {
-        formData.append('delete_images', JSON.stringify(existingImagesToDelete))
-      }
+      const tags = form.tags.split(',').map((t) => t.trim()).filter(Boolean)
 
       if (editingProduct) {
-        await updateSellerProduct(editingProduct.id, formData)
+        // ОБНОВЛЕНИЕ (PATCH/PUT) — JSON
+        await updateSellerProduct(editingProduct.id, {
+          name: form.name,
+          description: form.description,
+          category_id: form.category_id,
+          price: Number(form.price),
+          stock: Number(form.stock),
+          unit: form.unit,
+          packaging: form.packaging,
+          tags,
+          is_active: form.is_active,
+          is_featured: form.is_featured,
+          ...(form.old_price ? { old_price: Number(form.old_price) } : {}),
+        })
+        
+        // Если есть новые фото — заменяем
+        if (selectedImages.length > 0) {
+          await replaceProductImages(editingProduct.id, selectedImages)
+        }
         toast.success('Товар обновлён')
       } else {
+        // СОЗДАНИЕ — FormData
+        const formData = new FormData()
+        formData.append('name', form.name)
+        formData.append('description', form.description)
+        formData.append('price', form.price)
+        if (form.old_price) formData.append('old_price', form.old_price)
+        formData.append('stock', form.stock)
+        formData.append('category_id', form.category_id)
+        formData.append('unit', form.unit)
+        formData.append('packaging', form.packaging)
+        formData.append('tags', form.tags)
+        formData.append('is_featured', String(form.is_featured))
+        // is_active при создании не передаем (бэкенд ставит true по умолчанию)
+
+        selectedImages.forEach((file) => {
+          formData.append('images', file)
+        })
+
         await createSellerProduct(formData)
         toast.success('Товар создан')
       }
@@ -237,7 +262,7 @@ const SellerProductsPage = () => {
                     <div className="w-12 h-12 bg-gray-50 rounded-lg flex items-center justify-center overflow-hidden">
                       {product.images && product.images.length > 0 ? (
                         <img 
-                          src={`http://localhost:8082${product.images[0]}`} 
+                          src={assetUrl(product.images[0], ASSET_ORIGINS.products)} 
                           alt={product.name} 
                           className="w-full h-full object-cover" 
                         />
@@ -250,7 +275,7 @@ const SellerProductsPage = () => {
                     <span className="font-medium text-[#1C1C1C]">{product.name}</span>
                   </td>
                   <td className="p-3 text-gray-600">{getCategoryName(product.category_id)}</td>
-                  <td className="p-3 text-right font-medium text-[#8A9A86]">{product.price} BYN</td>
+                  <td className="p-3 text-right font-medium text-[#8A9A86]">{product.price} {CURRENCY}</td>
                   <td className="p-3 text-center">{product.stock}</td>
                   <td className="p-3 text-center">
                     {product.is_active ? (
@@ -329,7 +354,7 @@ const SellerProductsPage = () => {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Цена (BYN) *</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Цена ({CURRENCY}) *</label>
                     <input
                       type="number"
                       step="0.01"
@@ -419,8 +444,13 @@ const SellerProductsPage = () => {
                 {/* Фото товара */}
                 <div>
                   <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
-                    Фото товара (до 5 шт.)
+                    Фото товара (до {MAX_IMAGES} шт., до {MAX_FILE_SIZE_MB} МБ)
                   </label>
+                  {editingProduct && (
+                    <p className="text-xs text-amber-600 mb-2">
+                      Новые фото заменят текущие.
+                    </p>
+                  )}
                   
                   {/* Кнопка для загрузки */}
                   <div className="relative">
@@ -430,41 +460,34 @@ const SellerProductsPage = () => {
                       multiple
                       onChange={handleImageChange}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                      disabled={selectedImages.length + (editingProduct?.images?.length || 0) >= 5}
+                      disabled={selectedImages.length >= MAX_IMAGES}
                     />
                     <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-[#8A9A86] transition bg-gray-50/50">
                       <div className="flex flex-col items-center gap-2">
                         <FaImage className="text-3xl text-gray-400" />
                         <span className="text-sm text-gray-500">
-                          {selectedImages.length + (editingProduct?.images?.length || 0) >= 5 
-                            ? 'Максимум 5 фото загружено' 
+                          {selectedImages.length >= MAX_IMAGES 
+                            ? `Максимум ${MAX_IMAGES} фото загружено` 
                             : 'Нажмите или перетащите фото для загрузки'}
                         </span>
                         <span className="text-xs text-gray-400">
-                          {selectedImages.length + (editingProduct?.images?.length || 0)} / 5 фото
+                          {selectedImages.length} / {MAX_IMAGES} фото
                         </span>
                       </div>
                     </div>
                   </div>
 
                   {/* Предпросмотр фото */}
-                  {((editingProduct?.images && editingProduct.images.length > 0) || selectedImages.length > 0) && (
+                  {((editingProduct?.images && editingProduct.images.length > 0 && selectedImages.length === 0) || selectedImages.length > 0) && (
                     <div className="flex flex-wrap gap-3 mt-3">
-                      {/* Существующие фото (при редактировании) */}
-                      {editingProduct?.images?.map((image, index) => (
+                      {/* Существующие фото (если не выбраны новые) */}
+                      {selectedImages.length === 0 && editingProduct?.images?.map((image, index) => (
                         <div key={`existing-${index}`} className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-gray-200 group">
                           <img 
-                            src={`http://localhost:8082${image}`} 
+                            src={assetUrl(image, ASSET_ORIGINS.products)} 
                             alt={`Фото ${index + 1}`} 
                             className="w-full h-full object-cover"
                           />
-                          <button
-                            type="button"
-                            onClick={() => removeExistingImage(index)}
-                            className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition"
-                          >
-                            ×
-                          </button>
                           <span className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-xs text-center py-0.5">
                             {index + 1}
                           </span>

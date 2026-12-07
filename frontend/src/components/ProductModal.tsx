@@ -19,6 +19,10 @@ import type { Product } from '../api/catalog.api'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useAuth } from '../context/AuthContext'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
+import { assetUrl } from '../api/session' // или '../utils/assets' (зависит от вашей структуры)
+import { ASSET_ORIGINS, CURRENCY } from '../constants'
+import { toast } from 'react-hot-toast'
 
 interface ProductModalProps {
   productId: string | null
@@ -30,120 +34,84 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
   const { user } = useAuth()
   const { items, addToCart, removeFromCart } = useCart()
   const { toggleFavorite, isFavorite } = useFavorites()
+  
   const [product, setProduct] = useState<Product | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [showNotification, setShowNotification] = useState(false)
   const [authNotification, setAuthNotification] = useState(false)
-  const [isInCart, setIsInCart] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
 
+  // Блокировка прокрутки через счетчик (хук)
+  useBodyScrollLock(Boolean(productId))
+
+  // Загружаем товар только при смене productId, а не при каждом изменении корзины
   useEffect(() => {
     if (!productId) return
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    setProduct(null)
+    setQuantity(1)
+    setCurrentImageIndex(0)
 
-    const fetchProduct = async () => {
-      try {
-        setLoading(true)
-        const data = await getProductById(productId)
-        console.log('Product data from API:', data)
-        console.log('Product images:', data.images)
-        setProduct(data)
-        // Проверяем, есть ли товар в корзине
-        setIsInCart(items.some(item => item.product_id === productId))
-        setQuantity(1) // Сбрасываем количество при загрузке нового товара
-        setCurrentImageIndex(0) // Сбрасываем индекс фото при загрузке нового товара
-      } catch (err) {
-        setError('Не удалось загрузить товар')
-      } finally {
-        setLoading(false)
-      }
-    }
+    getProductById(productId)
+      .then((data) => { if (!cancelled) setProduct(data) })
+      .catch(() => { if (!cancelled) setError('Не удалось загрузить товар') })
+      .finally(() => { if (!cancelled) setLoading(false) })
 
-    fetchProduct()
-  }, [productId, items])
+    return () => { cancelled = true }
+  }, [productId])
 
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
   }, [onClose])
 
   useEffect(() => {
-    if (showNotification) {
-      const timer = setTimeout(() => {
-        setShowNotification(false)
-      }, 2000)
-      return () => clearTimeout(timer)
-    }
+    if (!showNotification) return
+    const timer = setTimeout(() => setShowNotification(false), 2000)
+    return () => clearTimeout(timer)
   }, [showNotification])
 
   useEffect(() => {
-    if (authNotification) {
-      const timer = setTimeout(() => {
-        setAuthNotification(false)
-      }, 3000)
-      return () => clearTimeout(timer)
-    }
+    if (!authNotification) return
+    const timer = setTimeout(() => setAuthNotification(false), 3000)
+    return () => clearTimeout(timer)
   }, [authNotification])
-
-  useEffect(() => {
-    if (productId) {
-      document.body.style.overflow = 'hidden'
-    }
-    return () => {
-      document.body.style.overflow = 'auto'
-    }
-  }, [productId])
 
   if (!productId) return null
 
+  const isInCart = product ? items.some((i) => i.product_id === product.id) : false
+  const inStock = product ? product.stock > 0 && product.is_active : false
+  const maxQty = product ? Math.min(product.stock, 99) : 1
+
   const handleAddToCart = () => {
-    if (!user) {
-      setAuthNotification(true)
-      return
-    }
-    if (product) {
-      for (let i = 0; i < quantity; i++) {
-        addToCart({
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          shop_id: product.shop_id,
-          image: product.images && product.images.length > 0 ? product.images[0] : undefined,
-        })
-      }
-      setIsInCart(true)
-      setShowNotification(true)
-      setQuantity(1) // Сброс после добавления
-    }
+    if (!user) { setAuthNotification(true); return }
+    if (user.role !== 'customer') { toast.error('Покупки доступны только покупателям'); return }
+    if (!product || !inStock) return
+    
+    addToCart({
+      id: product.id, 
+      name: product.name, 
+      price: product.price, 
+      shop_id: product.shop_id,
+      image: product.images?.[0], 
+      stock: product.stock, 
+      quantity,
+    })
+    setShowNotification(true)
+    setQuantity(1)
   }
 
-  const handleRemoveFromCart = () => {
-    if (product) {
-      removeFromCart(product.id)
-      setIsInCart(false)
-    }
-  }
+  const handleRemoveFromCart = () => { if (product) removeFromCart(product.id) }
 
   const handleToggleFavorite = () => {
-    if (!user) {
-      setAuthNotification(true)
-      return
-    }
-    if (product) {
-      console.log('Product images:', product.images)
-      const image = product.images && product.images.length > 0 ? product.images[0] : undefined
-      console.log('Image to save:', image) 
-      toggleFavorite({
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        image: image,
-      })
-    }
+    if (!user) { setAuthNotification(true); return }
+    if (!product) return
+    toggleFavorite({ id: product.id, name: product.name, price: product.price, image: product.images?.[0] })
   }
 
   const modalContent = (
@@ -199,7 +167,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                 {product.images && product.images.length > 0 ? (
                   <>
                     <img 
-                      src={`http://localhost:8082${product.images[currentImageIndex]}`} 
+                      src={assetUrl(product.images[currentImageIndex], ASSET_ORIGINS.products)} 
                       alt={product.name} 
                       className="w-full h-full object-cover"
                     />
@@ -246,10 +214,10 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
 
                 <div className="flex items-baseline gap-1 mt-2">
                   <span className="text-4xl font-bold text-[#8A9A86]">{product.price}</span>
-                  <span className="text-gray-400 text-sm font-medium">BYN</span>
+                  <span className="text-gray-400 text-sm font-medium">{CURRENCY}</span>
                 </div>
                 {product.old_price && (
-                  <p className="text-gray-400 text-sm line-through">{product.old_price} BYN</p>
+                  <p className="text-gray-400 text-sm line-through">{product.old_price} {CURRENCY}</p>
                 )}
 
                 <p className="text-gray-600 mt-4 leading-relaxed">
@@ -279,20 +247,24 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center"
+                        disabled={quantity <= 1 || !inStock}
+                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <FaMinus className="text-xs" />
                       </button>
                       <span className="w-10 text-center font-medium">{quantity}</span>
                       <button
-                        onClick={() => setQuantity(Math.min(product.stock || 99, quantity + 1))}
-                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center"
+                        onClick={() => setQuantity(Math.min(maxQty, quantity + 1))}
+                        disabled={quantity >= maxQty || !inStock}
+                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <FaPlus className="text-xs" />
                       </button>
                     </div>
-                    {product.stock && (
+                    {product.stock > 0 ? (
                       <span className="text-xs text-gray-400">В наличии: {product.stock} шт.</span>
+                    ) : (
+                      <span className="text-xs text-red-500">Нет в наличии</span>
                     )}
                   </div>
 
@@ -306,7 +278,8 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                   ) : (
                     <button
                       onClick={handleAddToCart}
-                      className="w-full bg-[#8A9A86] text-white py-3.5 rounded-xl hover:bg-[#7A8A76] transition flex items-center justify-center gap-2 text-base font-medium"
+                      disabled={!inStock}
+                      className="w-full bg-[#8A9A86] text-white py-3.5 rounded-xl hover:bg-[#7A8A76] transition flex items-center justify-center gap-2 text-base font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FaShoppingCart /> Добавить в корзину
                     </button>

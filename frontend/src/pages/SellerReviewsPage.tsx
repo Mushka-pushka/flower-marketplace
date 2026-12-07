@@ -9,11 +9,11 @@ import {
 } from 'react-icons/fa'
 import { getSellerReviews, addReplyToReview, updateReplyOnReview, deleteReplyFromReview } from '../api/catalog.api'
 import type { ReviewWithReply } from '../api/catalog.api'
+import { assetUrl } from '../api/session'
+import { ASSET_ORIGINS } from '../constants'
 import { toast } from 'react-hot-toast'
-import { useAuth } from '../context/AuthContext'
 
 const SellerReviewsPage = () => {
-  const { user } = useAuth()
   const [reviews, setReviews] = useState<ReviewWithReply[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
@@ -27,19 +27,13 @@ const SellerReviewsPage = () => {
   const [expandedReviews, setExpandedReviews] = useState<Set<string>>(new Set())
 
   const fetchReviews = async () => {
-    if (!user?.shop_id) {
-      setLoading(false)
-      return
-    }
-
     try {
       setLoading(true)
       const data = await getSellerReviews({ limit, offset })
       setReviews(data.reviews || [])
       setTotal(data.total || 0)
-    } catch (error) {
-      console.error('Ошибка загрузки отзывов:', error)
-      toast.error('Не удалось загрузить отзывы')
+    } catch {
+      // Ошибку покажет глобальный интерсептор
     } finally {
       setLoading(false)
     }
@@ -47,7 +41,7 @@ const SellerReviewsPage = () => {
 
   useEffect(() => {
     fetchReviews()
-  }, [user, limit, offset])
+  }, [offset])
 
   const handleAddReply = async (reviewId: string) => {
     if (!replyText.trim()) {
@@ -62,9 +56,8 @@ const SellerReviewsPage = () => {
       setReplyingTo(null)
       setReplyText('')
       await fetchReviews()
-    } catch (error: any) {
-      console.error('Ошибка добавления ответа:', error)
-      toast.error(error.response?.data?.error || 'Не удалось добавить ответ')
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setSubmitting(false)
     }
@@ -83,9 +76,8 @@ const SellerReviewsPage = () => {
       setEditingReply(null)
       setEditReplyText('')
       await fetchReviews()
-    } catch (error: any) {
-      console.error('Ошибка обновления ответа:', error)
-      toast.error(error.response?.data?.error || 'Не удалось обновить ответ')
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setSubmitting(false)
     }
@@ -98,9 +90,8 @@ const SellerReviewsPage = () => {
       await deleteReplyFromReview(reviewId)
       toast.success('Ответ удалён')
       await fetchReviews()
-    } catch (error: any) {
-      console.error('Ошибка удаления ответа:', error)
-      toast.error(error.response?.data?.error || 'Не удалось удалить ответ')
+    } catch {
+      // Ошибку покажет интерсептор
     }
   }
 
@@ -150,7 +141,7 @@ const SellerReviewsPage = () => {
     )
   }
 
-  if (reviews.length === 0) {
+  if (reviews.length === 0 && total === 0) {
     return (
       <div>
         <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
@@ -192,7 +183,7 @@ const SellerReviewsPage = () => {
           <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100">
             <div className="flex items-center gap-2">
               <FaRegStar className="text-[#8A9A86] text-lg" />
-              <p className="text-2xl font-bold text-[#1C1C1C]">{reviews.length}</p>
+              <p className="text-2xl font-bold text-[#1C1C1C]">{total}</p>
             </div>
             <p className="text-sm text-gray-400">Всего отзывов</p>
           </div>
@@ -237,7 +228,7 @@ const SellerReviewsPage = () => {
                 <div className="w-10 h-10 rounded-full bg-[#8A9A86]/10 flex items-center justify-center flex-shrink-0">
                   {review.user_avatar ? (
                     <img
-                      src={`http://localhost:8081${review.user_avatar}`}
+                      src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)}
                       alt={review.user_name}
                       className="w-full h-full rounded-full object-cover"
                     />

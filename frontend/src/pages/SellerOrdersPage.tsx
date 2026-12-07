@@ -12,11 +12,11 @@ import {
 import { getShopOrders, getOrderDetails } from '../api/order.api'
 import type { Order, OrderDetails } from '../api/order.api'
 import OrderTimeline from '../components/OrderTimeline'
-import { useAuth } from '../context/AuthContext'
-import { toast } from 'react-hot-toast'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
+import { usePolling } from '../hooks/usePolling' // <-- импорт
+import { CURRENCY } from '../constants'
 
 const SellerOrdersPage = () => {
-  const { user } = useAuth()
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -24,58 +24,60 @@ const SellerOrdersPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [shopId, setShopId] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (user?.shop_id) {
-      setShopId(user.shop_id)
-    }
-  }, [user])
+  // Блокировка скролла для модалки
+  useBodyScrollLock(isModalOpen)
 
-  const fetchOrders = async () => {
-    if (!shopId) return
-
+  // silent = true: не показываем глобальный лоадер при фоновом обновлении
+  const fetchOrders = async (silent = false) => {
     try {
-      setLoading(true)
-      const data = await getShopOrders(shopId)
+      if (!silent) setLoading(true)
+      const data = await getShopOrders()
       setOrders(Array.isArray(data) ? data : [])
-    } catch (err: any) {
-      console.error('Ошибка загрузки заказов магазина:', err)
-      setError(err.response?.data?.error || 'Ошибка загрузки заказов')
-      setOrders([])
+      setError('')
+    } catch {
+      // Ошибку уже покажет глобальный интерсептор (если не silent)
+      // Но список очищаем, чтобы не висели старые данные
+      if (!silent) setOrders([])
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchOrders()
-  }, [shopId])
+    fetchOrders(false) // Первая загрузка — с лоадером
+  }, [])
+
+  // Тихий опрос каждые 15 секунд
+  usePolling(() => fetchOrders(true), 15000)
 
   const handleOrderClick = async (orderId: string) => {
     try {
       const details = await getOrderDetails(orderId)
       setSelectedOrder(details)
       setIsModalOpen(true)
-    } catch (err) {
-      console.error('Ошибка загрузки деталей заказа:', err)
-      toast.error('Не удалось загрузить детали заказа')
+    } catch {
+      // Ошибку покажет интерсептор
     }
   }
 
   // Обновление данных после смены статуса
   const handleStatusUpdate = async () => {
-    await fetchOrders()
+    await fetchOrders(true)
     if (selectedOrder) {
-      const updated = await getOrderDetails(selectedOrder.order.id)
-      setSelectedOrder(updated)
+      try {
+        const updated = await getOrderDetails(selectedOrder.order.id)
+        setSelectedOrder(updated)
+      } catch {
+        setIsModalOpen(false)
+      }
     }
   }
 
   const getStatusLabel = (status: string) => {
     const map: Record<string, string> = {
-      pending: 'Ожидает подтверждения',
-      paid: 'Оплачен',
+      pending: 'Ожидает оплаты',
+      paid: 'Оплачен, ждёт подтверждения',
       confirmed: 'Подтверждён',
       preparing: 'Собирается',
       packing: 'Упаковывается',
@@ -102,8 +104,13 @@ const SellerOrdersPage = () => {
 
   // Фильтрация с поиском
   const filteredOrders = orders.filter((order) => {
+    // Если выбрано "Все", скрываем неоплаченные заказы
+    if (statusFilter === 'all' && order.current_status === 'pending') return false
+
+    // Фильтр по статусу
     if (statusFilter !== 'all' && order.current_status !== statusFilter) return false
 
+    // Поиск
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
       const orderId = order.id.toLowerCase()
@@ -112,17 +119,17 @@ const SellerOrdersPage = () => {
       const productNames = (order.product_names || '').toLowerCase()
 
       return orderId.includes(query) ||
-             customerName.includes(query) ||
-             customerEmail.includes(query) ||
-             productNames.includes(query)
+        customerName.includes(query) ||
+        customerEmail.includes(query) ||
+        productNames.includes(query)
     }
 
     return true
   })
 
   const statusOptions = [
-    { value: 'all', label: 'Все' },
-    { value: 'pending', label: 'Ожидают' },
+    { value: 'all', label: 'Все активные' },
+    { value: 'pending', label: 'Ждут оплаты' },
     { value: 'paid', label: 'Оплачены' },
     { value: 'confirmed', label: 'Подтверждены' },
     { value: 'preparing', label: 'Готовятся' },
@@ -132,7 +139,8 @@ const SellerOrdersPage = () => {
     { value: 'cancelled', label: 'Отменены' },
   ]
 
-  if (loading) {
+  // Ранний return только для первой загрузки (когда данных еще нет)
+  if (loading && orders.length === 0) {
     return <div className="text-center py-8 text-gray-400">Загрузка заказов...</div>
   }
 
@@ -218,7 +226,7 @@ const SellerOrdersPage = () => {
                     day: '2-digit',
                     month: '2-digit',
                     year: 'numeric',
-                  })} • Сумма: <span className="font-bold text-[#8A9A86]">{order.total_amount} BYN</span>
+                  })} • Сумма: <span className="font-bold text-[#8A9A86]">{order.total_amount} {CURRENCY}</span>
                 </p>
                 <p className="text-sm text-gray-400">
                   Товары: <span className="text-[#1C1C1C] font-medium">
@@ -286,11 +294,43 @@ const SellerOrdersPage = () => {
                     {selectedOrder.customer_first_name} {selectedOrder.customer_last_name}
                   </span>
                 </p>
+
                 <p className="text-sm text-gray-400">
                   Email: <span className="font-medium text-[#1C1C1C]">{selectedOrder.customer_email}</span>
                 </p>
-                <p className="text-sm text-gray-400">
-                  Сумма: <span className="font-bold text-[#8A9A86]">{selectedOrder.order.total_amount} BYN</span>
+
+                {/* Телефон (появится только если бэкенд его отдал) */}
+                {selectedOrder.customer_phone && (
+                  <p className="text-sm text-[#1C1C1C] mt-1">
+                    Телефон:{' '}
+                    <a
+                      href={`tel:${selectedOrder.customer_phone}`}
+                      className="text-[#8A9A86] hover:underline font-medium"
+                    >
+                      {selectedOrder.customer_phone}
+                    </a>
+                  </p>
+                )}
+
+                {/* Адрес доставки (объект) */}
+                {selectedOrder.delivery_address && (
+                  <div className="text-sm text-[#1C1C1C] mt-1">
+                    Адрес: <span className="font-medium">
+                      {selectedOrder.delivery_address.address}
+                      {selectedOrder.delivery_address.entrance && `, подъезд ${selectedOrder.delivery_address.entrance}`}
+                      {selectedOrder.delivery_address.floor && `, этаж ${selectedOrder.delivery_address.floor}`}
+                      {selectedOrder.delivery_address.intercom && `, домофон ${selectedOrder.delivery_address.intercom}`}
+                    </span>
+                    {selectedOrder.delivery_address.comment && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Комментарий: {selectedOrder.delivery_address.comment}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <p className="text-sm text-gray-400 mt-2">
+                  Сумма: <span className="font-bold text-[#8A9A86]">{selectedOrder.order.total_amount} {CURRENCY}</span>
                 </p>
                 <p className="text-sm text-gray-400">
                   Статус:{' '}
@@ -323,9 +363,9 @@ const SellerOrdersPage = () => {
                       className="flex justify-between text-sm border-b border-gray-100 pb-2 last:border-0"
                     >
                       <span className="text-gray-400">
-                        {item.quantity} × {item.price} BYN
+                        {item.quantity} × {item.price} {CURRENCY}
                       </span>
-                      <span className="text-[#1C1C1C] font-medium">{item.total} BYN</span>
+                      <span className="text-[#1C1C1C] font-medium">{item.total} {CURRENCY}</span>
                     </div>
                   ))}
                 </div>

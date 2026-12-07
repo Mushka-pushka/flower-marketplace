@@ -1,8 +1,9 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth } from './AuthContext'
+import { CART_STORAGE_KEY } from '../constants'
 
-interface CartItem {
+export interface CartItem {
   id: string
   product_id: string
   name: string
@@ -13,9 +14,19 @@ interface CartItem {
   stock?: number
 }
 
+export type AddToCartInput = {
+  id: string
+  name: string
+  price: number
+  shop_id: string
+  image?: string
+  stock?: number
+  quantity?: number
+}
+
 interface CartContextType {
   items: CartItem[]
-  addToCart: (product: { id: string; name: string; price: number; shop_id: string; image?: string }) => void
+  addToCart: (product: AddToCartInput) => void
   removeFromCart: (productId: string) => void
   updateQuantity: (productId: string, quantity: number) => void
   clearCart: () => void
@@ -25,18 +36,16 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
+const MAX_QTY = 99
+
 export const CartProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth()
   const [items, setItems] = useState<CartItem[]>([])
   const [isInitialized, setIsInitialized] = useState(false)
 
-  const getStorageKey = () => {
-    return user ? `flower_cart_${user.id}` : 'flower_cart_guest'
-  }
-
   // Загрузка данных при смене пользователя
   useEffect(() => {
-    const key = getStorageKey()
+    const key = CART_STORAGE_KEY(user?.id)
     const saved = localStorage.getItem(key)
     
     if (saved) {
@@ -59,20 +68,29 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (!isInitialized) return
     
-    const key = getStorageKey()
+    const key = CART_STORAGE_KEY(user?.id)
     localStorage.setItem(key, JSON.stringify(items))
   }, [items, user, isInitialized])
 
-  const addToCart = (product: { id: string; name: string; price: number; shop_id: string; image?: string }) => {
+  const addToCart = (product: AddToCartInput) => {
+    const qty = Math.max(1, product.quantity ?? 1)
+    const limit = Math.min(product.stock ?? MAX_QTY, MAX_QTY)
+
     setItems((prev) => {
       const existing = prev.find((item) => item.product_id === product.id)
+      
       if (existing) {
         return prev.map((item) =>
           item.product_id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
+            ? { 
+                ...item, 
+                quantity: Math.min(item.quantity + qty, limit), 
+                stock: product.stock ?? item.stock 
+              }
             : item
         )
       }
+      
       return [
         ...prev,
         {
@@ -81,8 +99,9 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
           name: product.name,
           price: product.price,
           shop_id: product.shop_id,
-          image: product.image, 
-          quantity: 1,
+          image: product.image,
+          stock: product.stock,
+          quantity: Math.min(qty, limit),
         },
       ]
     })
@@ -97,9 +116,11 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       removeFromCart(productId)
       return
     }
+    // Ограничиваем количество до MAX_QTY
+    const newQuantity = Math.min(quantity, MAX_QTY)
     setItems((prev) =>
       prev.map((item) =>
-        item.product_id === productId ? { ...item, quantity } : item
+        item.product_id === productId ? { ...item, quantity: newQuantity } : item
       )
     )
   }

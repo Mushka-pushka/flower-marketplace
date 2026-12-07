@@ -1,4 +1,5 @@
 import client from './client'
+import { clearSession, saveTokens, saveUser } from './session'
 
 // Типы для ответов
 export interface User {
@@ -33,28 +34,19 @@ export interface RegisterRequest {
 }
 
 // Регистрация
-export const register = async (data: RegisterRequest): Promise<User> => {
-  const response = await client.post('/auth/register', data)
-  return response.data
-}
+export const register = async (data: RegisterRequest): Promise<User> =>
+  (await client.post('/auth/register', data, { silent: true })).data
 
-// Вход (с сохранением пользователя в localStorage)
+// Вход (с сохранением токенов и пользователя в localStorage)
 export const login = async (email: string, password: string): Promise<LoginResponse> => {
-  const response = await client.post('/auth/login', { email, password })
-  if (response.data.access_token) {
-    localStorage.setItem('access_token', response.data.access_token)
-    localStorage.setItem('refresh_token', response.data.refresh_token)
-    localStorage.setItem('user', JSON.stringify(response.data.user)) 
-  }
-  return response.data
+  const { data } = await client.post<LoginResponse>('/auth/login', { email, password }, { silent: true })
+  saveTokens(data.access_token, data.refresh_token)
+  saveUser(data.user)
+  return data
 }
 
 // Выход
-export const logout = () => {
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('refresh_token')
-  localStorage.removeItem('user') 
-}
+export const logout = () => clearSession()
 
 // Получение профиля
 export const getProfile = async (): Promise<User> => {

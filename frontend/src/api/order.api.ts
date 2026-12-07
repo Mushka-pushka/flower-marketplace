@@ -1,31 +1,41 @@
 import client from './client'
 
+export type OrderStatusValue =
+  | 'pending' | 'paid' | 'confirmed' | 'preparing'
+  | 'packing' | 'delivery' | 'delivered' | 'cancelled'
+
+export type SellerStatusValue = 'confirmed' | 'preparing' | 'packing' | 'delivery' | 'delivered'
+
 export interface Order {
   id: string
   customer_id: string
   shop_id: string
+  shop_name?: string
   delivery_address_id: string
   payment_type_id: number
   total_amount: number
-  delivery_date: string
+  commission: number
+  delivery_date: string | null
   delivery_time: string
   comment: string
-  current_status: string
+  current_status: OrderStatusValue
   created_at: string
   updated_at: string
-  customer_first_name?: string 
-  customer_last_name?: string   
-  customer_email?: string 
+  // только в GET /orders/shop
+  customer_first_name?: string
+  customer_last_name?: string
+  customer_email?: string
+  customer_phone?: string
+  delivery_address?: string
   product_names?: string
-  shop_name?: string
 }
 
 export interface OrderItem {
   id: string
   order_id: string
   product_id: string
-  quantity: number
   product_name?: string
+  quantity: number
   price: number
   total: number
   packaging: string
@@ -48,17 +58,16 @@ export interface OrderDetails {
   customer_first_name?: string
   customer_last_name?: string
   customer_email?: string
+  customer_phone?: string
+  delivery_address?: {
+    address: string
+    entrance?: string
+    floor?: string
+    intercom?: string
+    comment?: string
+  }
 }
 
-// Интерфейс для ответа с пагинацией
-export interface OrdersResponse {
-  orders: Order[]
-  total: number
-  limit: number
-  offset: number
-}
-
-// позиция заказа с данными о товаре и статусе
 export interface OrderItemWithStatus {
   id: string
   order_id: string
@@ -70,99 +79,56 @@ export interface OrderItemWithStatus {
   order_status: string
   shop_id: string
   shop_name?: string
-  delivery_date: string
+  delivery_date: string | null
   delivery_time: string
   comment: string
   created_at: string
   updated_at: string
 }
 
-// Создание заказа
-export const createOrder = async (data: {
-  shop_id: string
+type CreateOrderPayload = {
   delivery_address_id: string
   payment_type_id: number
-  comment: string
+  comment?: string
   items: { product_id: string; quantity: number }[]
-}): Promise<Order> => {
-  const response = await client.post('/orders', data)
-  return response.data
+  shop_id?: string // устарело: бэкенд поле не принимает, отбрасываем
 }
 
-// Получение заказов пользователя (с пагинацией)
-export const getMyOrders = async (customerId: string): Promise<Order[]> => {
-  try {
-    const response = await client.get('/orders/customer', {
-      params: { customer_id: customerId }
-    })
-    
-    console.log('getMyOrders raw response:', response.data) 
-    
-    if (response.data && Array.isArray(response.data.orders)) {
-      return response.data.orders
-    }
-    
-    if (Array.isArray(response.data)) {
-      return response.data
-    }
-    
-    if (response.data && typeof response.data === 'object') {
-      // Проверяем все возможные поля
-      for (const key of ['orders', 'items', 'data', 'results']) {
-        if (Array.isArray(response.data[key])) {
-          return response.data[key]
-        }
-      }
-    }
-    
-    console.warn('Unexpected orders response format:', response.data)
-    return []
-  } catch (error) {
-    console.error('Error fetching orders:', error)
-    return []
-  }
-}
+export const createOrder = async ({ shop_id: _shopId, ...body }: CreateOrderPayload): Promise<Order> =>
+  (await client.post('/orders', body)).data
 
-// получение всех товаров пользователя (как отдельные позиции)
-export const getMyOrderItems = async (): Promise<OrderItemWithStatus[]> => {
-  const response = await client.get('/orders/items')
-  return response.data
-}
+// customerId оставлен только для совместимости со страницами: бэкенд берёт пользователя из JWT
+export const getMyOrders = async (_customerId?: string): Promise<Order[]> =>
+  (await client.get('/orders')).data
 
-// Получение деталей заказа
-export const getOrderDetails = async (orderId: string): Promise<OrderDetails> => {
-  const response = await client.get('/orders', { params: { id: orderId } })
-  return response.data
-}
+export const getMyOrderItems = async (): Promise<OrderItemWithStatus[]> =>
+  (await client.get('/orders/items')).data
 
-// Проверка, может ли пользователь оставить отзыв на товар
+export const getOrderDetails = async (orderId: string): Promise<OrderDetails> =>
+  (await client.get(`/orders/${orderId}`)).data
+
 export const canReviewProduct = async (productId: string): Promise<boolean> => {
   try {
-    const response = await client.get('/orders/can-review', { params: { product_id: productId } })
-    return response.data.can_review
+    return (await client.get('/orders/can-review', { params: { product_id: productId } })).data.can_review
   } catch {
     return false
   }
 }
 
-// Получение заказов магазина (для продавца)
-export const getShopOrders = async (shopId: string): Promise<Order[]> => {
-  const response = await client.get('/orders/shop', { 
-    params: { shop_id: shopId } 
-  })
-  return response.data
-}
+// shopId оставлен для совместимости: магазин берётся из JWT продавца
+export const getShopOrders = async (_shopId?: string): Promise<Order[]> =>
+  (await client.get('/orders/shop')).data
 
-// Обновление статуса заказа (для продавца) - обновлённая версия
 export const updateOrderStatus = async (data: {
   order_id: string
-  status: string
+  status: SellerStatusValue
   comment?: string
 }): Promise<void> => {
-  await client.put('/orders/status', data)
+  const { order_id, ...body } = data
+  await client.put(`/orders/${order_id}/status`, body)
 }
 
-// Отмена заказа
+// разрешено только в статусах pending, paid, confirmed
 export const cancelOrder = async (orderId: string): Promise<void> => {
-  await client.post('/orders/cancel', null, { params: { id: orderId } })
+  await client.post(`/orders/${orderId}/cancel`)
 }

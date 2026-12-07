@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react'
 import { FaLeaf, FaChevronLeft, FaChevronRight } from 'react-icons/fa'
 import { searchProducts } from '../api/catalog.api'
-import type { Product } from '../api/catalog.api'
+import type { Product, SortBy } from '../api/catalog.api'
 import ProductModal from '../components/ProductModal'
 import SearchBar from '../components/catalog/SearchBar'
 import Filters from '../components/catalog/Filters'
 import { useSearchParams } from 'react-router-dom'
+import { assetUrl } from '../api/session'
+import { ASSET_ORIGINS, CURRENCY } from '../constants'
+
+const SORT_VALUES: SortBy[] = ['relevance', 'price_asc', 'price_desc', 'rating', 'newest']
+const isSortBy = (v: string | null | undefined): v is SortBy =>
+  !!v && (SORT_VALUES as string[]).includes(v)
 
 const Catalog = () => {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -14,62 +20,59 @@ const Catalog = () => {
   const [error, setError] = useState('')
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
-  const [limit] = useState(24)
-  const [offset, setOffset] = useState(() => {
-    const offsetParam = searchParams.get('offset')
-    return offsetParam ? Number(offsetParam) : 0
-  })
 
-  const [filters, setFilters] = useState({
-    q: searchParams.get('q') || '',
-    category: searchParams.get('category') || '',
-    minPrice: searchParams.get('minPrice') ? Number(searchParams.get('minPrice')) : undefined,
-    maxPrice: searchParams.get('maxPrice') ? Number(searchParams.get('maxPrice')) : undefined,
-    sortBy: searchParams.get('sortBy') || 'relevance',
-  })
+  const limit = 24
 
-  const fetchProducts = async () => {
-    try {
-      setLoading(true)
-      setError('')
-      const params = {
-        q: filters.q || undefined,
-        category: filters.category || undefined,
-        min_price: filters.minPrice,
-        max_price: filters.maxPrice,
-        sort_by: filters.sortBy || undefined,
-        limit,
-        offset,
-      }
-      console.log('Sending to backend:', params)
-      const response = await searchProducts(params)
-      console.log('Product images check:', response?.items?.map((p: any) => ({
-        name: p.name,
-        images: p.images
-      })))
-      setProducts(response?.items || [])
-      setTotal(response?.total || 0)
-      
-      // Обновляем URL
-      const newParams = new URLSearchParams()
-      if (filters.q) newParams.set('q', filters.q)
-      if (filters.category) newParams.set('category', filters.category)
-      if (filters.minPrice) newParams.set('minPrice', String(filters.minPrice))
-      if (filters.maxPrice) newParams.set('maxPrice', String(filters.maxPrice))
-      if (filters.sortBy && filters.sortBy !== 'relevance') newParams.set('sortBy', filters.sortBy)
-      if (offset > 0) newParams.set('offset', String(offset))
-      setSearchParams(newParams)
-    } catch (err: any) {
-      console.error('Ошибка загрузки товаров:', err)
-      setError(err.response?.data?.error || 'Ошибка загрузки товаров')
-    } finally {
-      setLoading(false)
-    }
-  }
+  // Читаем состояние прямо из URL (источник правды)
+  const q = searchParams.get('q') || ''
+  const category = searchParams.get('category') || ''
+  const minPrice = searchParams.get('minPrice') ? Number(searchParams.get('minPrice')) : undefined
+  const maxPrice = searchParams.get('maxPrice') ? Number(searchParams.get('maxPrice')) : undefined
+  const rawSortBy = searchParams.get('sortBy')
+  const sortBy: SortBy = isSortBy(rawSortBy) ? rawSortBy : 'relevance'
+  const offset = searchParams.get('offset') ? Number(searchParams.get('offset')) : 0
 
   useEffect(() => {
+    let cancelled = false
+
+    const fetchProducts = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const params = {
+          q: q || undefined,
+          category: category || undefined,
+          min_price: minPrice,
+          max_price: maxPrice,
+          sort_by: sortBy !== 'relevance' ? sortBy : undefined,
+          limit,
+          offset,
+        }
+
+        const response = await searchProducts(params)
+
+        if (!cancelled) {
+          setProducts(response?.items || [])
+          setTotal(response?.total || 0)
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err.response?.data?.error || 'Ошибка загрузки товаров')
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
     fetchProducts()
-  }, [filters, offset])
+
+    return () => {
+      cancelled = true
+    }
+  }, [q, category, minPrice, maxPrice, sortBy, offset])
 
   const openModal = (productId: string) => {
     setSelectedProductId(productId)
@@ -82,67 +85,83 @@ const Catalog = () => {
   }
 
   const handleSearch = (query: string) => {
-    console.log('Catalog received search query:', query)
-    setFilters((prev) => ({ ...prev, q: query }))
-    setOffset(0) // Сбрасываем страницу при поиске
+    updateParams({ q: query, offset: 0 })
   }
 
   const handleFilter = (newFilters: {
     category?: string
     minPrice?: number
     maxPrice?: number
-    sortBy?: string
+    sortBy?: SortBy
   }) => {
-    setOffset(0) // Сбрасываем страницу при изменении фильтров
-    setFilters((prev) => ({
-      ...prev,
-      q: '',
-      category: newFilters.category !== undefined ? newFilters.category : '',
-      minPrice: newFilters.minPrice !== undefined ? newFilters.minPrice : undefined,
-      maxPrice: newFilters.maxPrice !== undefined ? newFilters.maxPrice : undefined,
-      sortBy: newFilters.sortBy !== undefined ? newFilters.sortBy : 'relevance',
-    }))
+    // Не трогаем q, сохраняем поиск при фильтрации
+    updateParams({
+      category: newFilters.category !== undefined ? newFilters.category : category,
+      minPrice: newFilters.minPrice !== undefined ? newFilters.minPrice : minPrice,
+      maxPrice: newFilters.maxPrice !== undefined ? newFilters.maxPrice : maxPrice,
+      sortBy: newFilters.sortBy !== undefined ? newFilters.sortBy : sortBy,
+      offset: 0,
+    })
+  }
+
+  const updateParams = (updates: Record<string, string | number | undefined>) => {
+    const newParams = new URLSearchParams(searchParams)
+
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value === undefined || value === '' || value === 0 || value === 'relevance') {
+        newParams.delete(key)
+      } else {
+        newParams.set(key, String(value))
+      }
+    })
+
+    setSearchParams(newParams)
   }
 
   const totalPages = Math.ceil(total / limit)
   const currentPage = Math.floor(offset / limit) + 1
 
   const goToPage = (page: number) => {
-    setOffset((page - 1) * limit)
+    updateParams({ offset: (page - 1) * limit })
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  if (loading) {
-    return <div className="text-center py-12 text-gray-400">Загрузка...</div>
-  }
-
-  if (error) {
-    return <div className="text-center py-12 text-red-500">{error}</div>
   }
 
   return (
     <div className="animate-fade-in-up">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <h1 className="text-3xl font-bold text-[#1C1C1C]">Каталог цветов</h1>
-        <SearchBar key={filters.q} onSearch={handleSearch} initialValue={filters.q} />
+        <SearchBar key={q} onSearch={handleSearch} initialValue={q} />
       </div>
 
-      <Filters 
-        onFilter={handleFilter} 
+      <Filters
+        onFilter={(filters) => {
+          // Приводим sortBy из Filters к нужному типу
+          handleFilter({
+            ...filters,
+            sortBy: filters.sortBy as SortBy | undefined,
+          })
+        }}
         initialFilters={{
-          category: filters.category || '',
-          minPrice: filters.minPrice,
-          maxPrice: filters.maxPrice,
-          sortBy: filters.sortBy || 'relevance',
+          category: category,
+          minPrice: minPrice,
+          maxPrice: maxPrice,
+          sortBy: sortBy,
         }}
       />
 
-      {products.length === 0 ? (
+      {/* Область сетки: показываем загрузку/ошибку/товары */}
+      {loading ? (
+        <div className="text-center py-12 text-gray-400">Загрузка...</div>
+      ) : error ? (
+        <div className="text-center py-12 text-red-500">{error}</div>
+      ) : products.length === 0 ? (
         <div className="text-center py-12 mt-6">
-          <p className="text-gray-400 text-lg">{filters.q || filters.category ? 'Ничего не найдено' : 'Товаров не найдено'}</p>
-          <p className="text-gray-400 text-sm mt-2">{filters.q || filters.category 
-          ? 'Попробуйте изменить параметры поиска или фильтра' 
-          : 'Попробуйте изменить параметры фильтра'}</p>
+          <p className="text-gray-400 text-lg">{q || category ? 'Ничего не найдено' : 'Товаров не найдено'}</p>
+          <p className="text-gray-400 text-sm mt-2">
+            {q || category
+              ? 'Попробуйте изменить параметры поиска или фильтра'
+              : 'Попробуйте изменить параметры фильтра'}
+          </p>
         </div>
       ) : (
         <>
@@ -155,9 +174,9 @@ const Catalog = () => {
               >
                 <div className="aspect-square bg-gray-50 rounded-xl mb-3 flex items-center justify-center overflow-hidden">
                   {product.images && product.images.length > 0 ? (
-                    <img 
-                      src={`http://localhost:8082${product.images[0]}`} 
-                      alt={product.name} 
+                    <img
+                      src={assetUrl(product.images[0], ASSET_ORIGINS.products)}
+                      alt={product.name}
                       className="w-full h-full object-cover"
                       loading="lazy"
                     />
@@ -173,10 +192,10 @@ const Catalog = () => {
                 )}
                 <div className="flex items-baseline gap-0.5 mt-1">
                   <span className="text-[#8A9A86] font-bold text-xl">{product.price}</span>
-                  <span className="text-gray-400 text-sm font-medium">BYN</span>
+                  <span className="text-gray-400 text-sm font-medium">{CURRENCY}</span>
                 </div>
                 {product.old_price && (
-                  <p className="text-gray-400 text-sm line-through">{product.old_price} BYN</p>
+                  <p className="text-gray-400 text-sm line-through">{product.old_price} {CURRENCY}</p>
                 )}
                 {product.tags && product.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-2">

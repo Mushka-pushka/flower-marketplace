@@ -104,3 +104,7 @@ export const adminGetDailyStats = async (days: number = 30): Promise<DailyStat[]
   const response = await client.get('/admin/stats/daily', { params: { days } })
   return response.data
 }
+
+export const requestShopVerification = async (): Promise<void> => {
+  await client.post('/admin/shop/request-verification')
+}

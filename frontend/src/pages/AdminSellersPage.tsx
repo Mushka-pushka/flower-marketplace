@@ -33,26 +33,24 @@ const AdminSellersPage = () => {
       
       const data = await adminGetSellers(params)
       setSellers(Array.isArray(data) ? data : [])
-    } catch (error) {
-      console.error('Ошибка загрузки продавцов:', error)
-      toast.error('Не удалось загрузить список продавцов')
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setLoading(false)
     }
   }
 
   const handleVerify = async (shopId: string, verify: boolean) => {
-    const action = verify ? 'верифицировать' : 'отклонить'
-    if (!confirm(`Вы уверены, что хотите ${action} этого продавца?`)) return
+    const action = verify ? 'верифицировать' : 'снять верификацию'
+    if (!confirm(`Вы уверены, что хотите ${action}?`)) return
 
     setActionLoading(shopId)
     try {
       await adminVerifySeller(shopId, verify)
-      toast.success(`Продавец ${verify ? 'верифицирован' : 'отклонён'}`)
+      toast.success(verify ? 'Продавец верифицирован' : 'Верификация снята')
       await fetchSellers()
-    } catch (error) {
-      console.error('Ошибка верификации:', error)
-      toast.error('Не удалось обновить статус продавца')
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setActionLoading(null)
     }
@@ -111,17 +109,21 @@ const AdminSellersPage = () => {
     )
   }
 
-  const filteredSellers = sellers.filter((seller) => {
-    if (!searchQuery) return true
-    const query = searchQuery.toLowerCase()
-    return (
-      seller.shop_name?.toLowerCase().includes(query) ||
-      seller.email?.toLowerCase().includes(query) ||
-      `${seller.first_name} ${seller.last_name}`.toLowerCase().includes(query)
-    )
-  })
+  // Фильтрация и сортировка (неверифицированные выше)
+  const filteredSellers = sellers
+    .filter((seller) => {
+      if (!searchQuery) return true
+      const query = searchQuery.toLowerCase()
+      return (
+        seller.shop_name?.toLowerCase().includes(query) ||
+        seller.email?.toLowerCase().includes(query) ||
+        `${seller.first_name} ${seller.last_name}`.toLowerCase().includes(query)
+      )
+    })
+    .sort((a, b) => Number(a.is_verified) - Number(b.is_verified))
 
-  if (loading) {
+  // Спиннер только при первой загрузке
+  if (loading && sellers.length === 0) {
     return (
       <div className="text-center py-12">
         <FaSpinner className="text-3xl text-[#8A9A86] animate-spin mx-auto" />
@@ -239,28 +241,18 @@ const AdminSellersPage = () => {
                 {/* Правая часть - действия */}
                 <div className="flex flex-col gap-2 min-w-[140px]">
                   {!seller.is_verified ? (
-                    <>
-                      <button
-                        onClick={() => handleVerify(seller.shop_id, true)}
-                        disabled={actionLoading === seller.shop_id}
-                        className="px-4 py-2 bg-[#8A9A86] text-white rounded-xl hover:bg-[#7A8A76] transition text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {actionLoading === seller.shop_id ? (
-                          <FaSpinner className="animate-spin" />
-                        ) : (
-                          <FaCheckCircle />
-                        )}
-                        Верифицировать
-                      </button>
-                      <button
-                        onClick={() => handleVerify(seller.shop_id, false)}
-                        disabled={actionLoading === seller.shop_id}
-                        className="px-4 py-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition text-sm font-medium flex items-center justify-center gap-2 border border-red-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <FaTimesCircle />
-                        Отклонить
-                      </button>
-                    </>
+                    <button
+                      onClick={() => handleVerify(seller.shop_id, true)}
+                      disabled={actionLoading === seller.shop_id}
+                      className="px-4 py-2 bg-[#8A9A86] text-white rounded-xl hover:bg-[#7A8A76] transition text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {actionLoading === seller.shop_id ? (
+                        <FaSpinner className="animate-spin" />
+                      ) : (
+                        <FaCheckCircle />
+                      )}
+                      Верифицировать
+                    </button>
                   ) : (
                     <button
                       onClick={() => handleVerify(seller.shop_id, false)}

@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   FaBox,
   FaHeart,
@@ -29,6 +28,7 @@ import AdminStatsPage from './AdminStatsPage'
 import AdminCategoriesPage from './AdminCategoriesPage'
 import ProfileSettings from './ProfileSettings'
 import SellerShopSettings from './SellerShopSettings'
+import { CURRENCY } from '../constants'
 
 type TabType =
   | 'orders'
@@ -46,14 +46,9 @@ type TabType =
   | 'admin-categories'
 
 const ProfilePage = () => {
-  const { user, isLoading } = useAuth() 
+  const { user } = useAuth()
   const { items } = useCart()
-
-  const getDefaultTab = (): TabType => {
-    if (user?.role === 'admin') return 'admin-sellers'
-    if (user?.role === 'seller') return 'seller-orders'
-    return 'orders'
-  }
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const getTabs = () => {
     if (user?.role === 'seller') {
@@ -85,36 +80,15 @@ const ProfilePage = () => {
     ]
   }
 
-  // Загружаем вкладку ТОЛЬКО ПОСЛЕ ЗАГРУЗКИ ПОЛЬЗОВАТЕЛЯ
-  const [activeTab, setActiveTab] = useState<TabType>('orders')
-
-  // Устанавливаем вкладку после загрузки пользователя
-  useEffect(() => {
-    if (!isLoading) {
-      const saved = localStorage.getItem('profileTab') as TabType
-      const defaultTab = getDefaultTab()
-      
-      // Проверяем, доступна ли сохранённая вкладка
-      const tabs = getTabs()
-      const isSavedAvailable = saved && tabs.some(tab => tab.id === saved)
-      
-      if (isSavedAvailable) {
-        setActiveTab(saved)
-      } else {
-        setActiveTab(defaultTab)
-        localStorage.setItem('profileTab', defaultTab)
-      }
-    }
-  }, [user, isLoading])
-
-  // Сохраняем вкладку в localStorage при изменении
-  useEffect(() => {
-    if (!isLoading && activeTab) {
-      localStorage.setItem('profileTab', activeTab)
-    }
-  }, [activeTab, isLoading])
-
   const tabs = getTabs()
+
+  // Вкладка из URL. Если её нет или она невалидна — первая вкладка роли.
+  const requested = searchParams.get('tab')
+  const activeTab = (tabs.find((t) => t.id === requested)?.id ?? tabs[0].id) as TabType
+
+  const selectTab = (id: TabType) => {
+    setSearchParams({ tab: id }, { replace: true })
+  }
 
   const renderContent = () => {
     switch (activeTab) {
@@ -137,7 +111,7 @@ const ProfilePage = () => {
                   <div key={item.id} className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-[#1C1C1C]">{item.name}</span>
                     <span className="text-[#8A9A86] font-medium">
-                      {item.quantity} × {item.price} BYN
+                      {item.quantity} × {item.price} {CURRENCY}
                     </span>
                   </div>
                 ))}
@@ -173,8 +147,10 @@ const ProfilePage = () => {
     }
   }
 
+  const isCustomer = !user || user.role === 'customer'
+
   return (
-    <div className="max-w-4xl mx-auto animate-fade-in-up">
+    <div className={`mx-auto animate-fade-in-up ${isCustomer ? 'max-w-4xl' : 'max-w-6xl'}`}>
       <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
         <FaUser className="text-[#8A9A86]" />
         Личный кабинет
@@ -184,7 +160,7 @@ const ProfilePage = () => {
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as TabType)}
+            onClick={() => selectTab(tab.id as TabType)}
             className={`px-5 py-2.5 rounded-xl transition-all duration-300 font-medium flex items-center gap-2 text-sm ${
               activeTab === tab.id
                 ? 'bg-[#8A9A86] text-white shadow-[0_4px_20px_rgba(138,154,134,0.3)]'

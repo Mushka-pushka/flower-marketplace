@@ -1,110 +1,89 @@
-import axios from 'axios'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'react-hot-toast'
-import { API_BASE_URL, STORAGE_KEYS, ROUTES } from '../constants'
+import { API_BASE_URL } from '../constants'
+import {
+  AUTH_EXPIRED_EVENT, clearSession, getAccessToken, getRefreshToken, saveTokens,
+} from './session'
+
+// Расширяем типы Axios, чтобы можно было передавать silent: true в конфиг запроса
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    silent?: boolean
+  }
+  export interface InternalAxiosRequestConfig {
+    silent?: boolean
+  }
+}
 
 const client = axios.create({
   baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json' },
 })
 
-// Флаг для предотвращения множественных запросов refresh
-let isRefreshing = false
-let refreshSubscribers: ((token: string) => void)[] = []
+const AUTH_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
+type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean }
+type ApiError = { error?: string; message?: string }
 
-const subscribeTokenRefresh = (cb: (token: string) => void) => {
-  refreshSubscribers.push(cb)
-}
+let refreshPromise: Promise<string> | null = null
 
-const onTokenRefreshed = (token: string) => {
-  refreshSubscribers.forEach((cb) => cb(token))
-  refreshSubscribers = []
-}
-
-// Глобальная обработка ошибок
-const showError = (message: string) => {
-  toast.error(message)
-}
-
-// Функция logout
-const logout = () => {
-  localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN)
-  localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN)
-  localStorage.removeItem(STORAGE_KEYS.USER)
-  window.location.href = ROUTES.LOGIN
-}
-
-// Интерсептор для добавления JWT-токена
-client.interceptors.request.use((config) => {
-  const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+const refreshAccessToken = (): Promise<string> => {
+  if (!refreshPromise) {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) return Promise.reject(new Error('No refresh token'))
+    refreshPromise = axios
+      .post(`${API_BASE_URL}/auth/refresh`, { refresh_token: refreshToken })
+      .then(({ data }) => {
+        saveTokens(data.access_token, data.refresh_token)
+        return data.access_token as string
+      })
+      .finally(() => { refreshPromise = null })
   }
+  return refreshPromise
+}
+
+client.interceptors.request.use((config) => {
+  const token = getAccessToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
 
-// Интерсептор для обработки ошибок и refresh токена
 client.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config
+  async (error: AxiosError<ApiError>) => {
+    const original = error.config as RetryConfig | undefined
+    const status = error.response?.status
+    const isAuthCall = AUTH_URLS.some((u) => original?.url?.includes(u))
 
-    // Если ошибка 401 и это не запрос на refresh
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        // Если уже идет обновление, добавляем в очередь
-        return new Promise((resolve) => {
-          subscribeTokenRefresh((token: string) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`
-            resolve(client(originalRequest))
-          })
-        })
-      }
-
-      originalRequest._retry = true
-      isRefreshing = true
-
+    // Обработка 401 (истек access_token)
+    if (status === 401 && original && !original._retry && !isAuthCall) {
+      original._retry = true
       try {
-        const refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN)
-        if (!refreshToken) {
-          throw new Error('No refresh token')
-        }
-
-        // Запрос на обновление токена
-        const response = await axios.post(
-          `${API_BASE_URL}/auth/refresh`,
-          { refresh_token: refreshToken }
-        )
-
-        const { access_token, refresh_token } = response.data
-        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, access_token)
-        localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refresh_token)
-
-        // Обновляем все ожидающие запросы
-        onTokenRefreshed(access_token)
-
-        // Повторяем оригинальный запрос
-        originalRequest.headers.Authorization = `Bearer ${access_token}`
-        return client(originalRequest)
+        const token = await refreshAccessToken()
+        original.headers.Authorization = `Bearer ${token}`
+        return client(original)
       } catch (refreshError) {
-        // Если refresh не удался - logout
-        showError('Сессия истекла. Пожалуйста, войдите заново.')
-        logout()
+        clearSession()
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+        toast.error('Сессия истекла. Пожалуйста, войдите заново.')
         return Promise.reject(refreshError)
-      } finally {
-        isRefreshing = false
       }
     }
 
-    // Показываем уведомление для других ошибок
-    const message = error.response?.data?.error || 
-                    error.response?.data?.message || 
-                    'Произошла ошибка. Пожалуйста, попробуйте позже.'
-    showError(message)
+    // Формируем сообщение об ошибке
+    const message = !error.response
+      ? 'Нет связи с сервером'
+      : status === 413
+        ? 'Слишком большой запрос'
+        : error.response.data?.error || error.response.data?.message
+          || 'Произошла ошибка. Попробуйте позже.'
 
+    // Показываем тост, только если запрос не помечен как silent
+    if (!original?.silent) {
+      toast.error(message)
+    }
+    
     return Promise.reject(error)
-  }
+  },
 )
 
 export default client

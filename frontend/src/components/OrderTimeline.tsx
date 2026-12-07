@@ -11,6 +11,7 @@ import {
   FaBan,
 } from 'react-icons/fa'
 import { updateOrderStatus, cancelOrder } from '../api/order.api'
+import type { SellerStatusValue } from '../api/order.api'
 import { useAuth } from '../context/AuthContext'
 
 interface StatusHistory {
@@ -22,7 +23,7 @@ interface StatusHistory {
 }
 
 interface OrderTimelineProps {
-  statuses: StatusHistory[]
+  statuses?: StatusHistory[]
   orderId: string
   currentStatus: string
   onStatusUpdate?: () => void
@@ -94,6 +95,13 @@ const OrderTimeline = ({ statuses, orderId, currentStatus, onStatusUpdate }: Ord
     return map[status] || 'border-gray-400 bg-gray-50 text-gray-700'
   }
 
+  const authorLabel: Record<string, string> = {
+    seller: 'продавец',
+    customer: 'покупатель',
+    system: 'система',
+    admin: 'администратор',
+  }
+
   const handleMoveToNext = async () => {
     if (!nextStatus) return
     if (!confirm(`Перевести заказ в статус «${getStatusLabel(nextStatus)}»?`)) return
@@ -102,12 +110,12 @@ const OrderTimeline = ({ statuses, orderId, currentStatus, onStatusUpdate }: Ord
     try {
       await updateOrderStatus({
         order_id: orderId,
-        status: nextStatus,
+        status: nextStatus as SellerStatusValue,
         comment: `Статус изменён на «${getStatusLabel(nextStatus)}»`,
       })
       onStatusUpdate?.()
-    } catch (error) {
-      console.error('Ошибка обновления статуса:', error)
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setUpdating(false)
     }
@@ -120,14 +128,14 @@ const OrderTimeline = ({ statuses, orderId, currentStatus, onStatusUpdate }: Ord
     try {
       await cancelOrder(orderId)
       onStatusUpdate?.()
-    } catch (error) {
-      console.error('Ошибка отмены заказа:', error)
+    } catch {
+      // Ошибку покажет интерсептор
     } finally {
       setUpdating(false)
     }
   }
 
-  const sorted = [...statuses].sort(
+  const sorted = [...(statuses ?? [])].sort(
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   )
 
@@ -155,9 +163,7 @@ const OrderTimeline = ({ statuses, orderId, currentStatus, onStatusUpdate }: Ord
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
-                {item.changed_by === 'seller' && ' продавец'}
-                {item.changed_by === 'system' && ' система'}
-                {item.changed_by === 'customer' && ' покупатель'}
+                {authorLabel[item.changed_by] && ` · ${authorLabel[item.changed_by]}`}
               </div>
               {item.comment && (
                 <div className="text-sm text-gray-400 mt-0.5 italic bg-gray-50 px-3 py-1 rounded-full inline-block">

@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { FaUserPlus, FaEye, FaEyeSlash } from 'react-icons/fa'
-import { register } from '../../api/auth.api'
+import axios from 'axios'
+import { register, login } from '../../api/auth.api'
+import { useAuth } from '../../context/AuthContext'
 
 const Register = () => {
   const navigate = useNavigate()
+  const { login: authLogin } = useAuth()
+  
   const [form, setForm] = useState({
     email: '',
     password: '',
@@ -40,6 +44,14 @@ const Register = () => {
     return true
   }
 
+  const registerError = (err: unknown) => {
+    if (axios.isAxiosError(err) && err.response) {
+      if (err.response.status === 409) return 'Пользователь с таким email уже зарегистрирован'
+      if (err.response.status === 400) return 'Проверьте введённые данные (пароль не короче 6 символов)'
+    }
+    return 'Не удалось зарегистрироваться. Попробуйте позже'
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -51,6 +63,7 @@ const Register = () => {
     setLoading(true)
 
     try {
+      // 1. Регистрируем
       await register({
         email: form.email,
         password: form.password,
@@ -59,9 +72,20 @@ const Register = () => {
         phone: form.phone,
         role: form.role,
       })
-      navigate('/login', { state: { message: 'Регистрация успешна! Войдите в аккаунт.' } })
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Ошибка регистрации')
+      
+      // 2. Сразу логиним (чтобы не заставлять вводить пароль снова)
+      try {
+        const res = await login(form.email, form.password)
+        authLogin(res.user, res.access_token)
+        
+        // Если продавец — ведем в настройки магазина, иначе — на главную
+        navigate(form.role === 'seller' ? '/profile?tab=shop' : '/', { replace: true })
+      } catch {
+        // Если авто-логин упал (например, сеть), отправляем на форму входа с сообщением
+        navigate('/login', { state: { message: 'Регистрация успешна! Войдите в аккаунт.' } })
+      }
+    } catch (err) {
+      setError(registerError(err))
     } finally {
       setLoading(false)
     }
@@ -183,6 +207,13 @@ const Register = () => {
             <option value="customer">Покупатель</option>
             <option value="seller">Продавец</option>
           </select>
+          
+          {/* Пояснение для продавцов */}
+          {form.role === 'seller' && (
+            <p className="text-xs text-gray-400 mt-1.5">
+              Магазин появится в каталоге после проверки администратором. Заявку можно отправить в настройках магазина.
+            </p>
+          )}
         </div>
         <button
           type="submit"

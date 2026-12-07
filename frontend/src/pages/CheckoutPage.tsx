@@ -1,59 +1,62 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  FaShoppingCart,
-  FaExclamationCircle,
-  FaCreditCard,
-  FaInfoCircle,
-} from 'react-icons/fa'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import axios from 'axios'
+import { FaShoppingCart, FaExclamationCircle, FaCreditCard, FaInfoCircle } from 'react-icons/fa'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
-import { createOrder } from '../api/order.api'
-import { createPayment, getPaymentStatus } from '../api/payment.api'
-import { createAddress } from '../api/catalog.api'
+import { createOrder, cancelOrder } from '../api/order.api'
+import { createPayment, PENDING_CHECKOUT_KEY } from '../api/payment.api'
+import type { PendingCheckout, PendingPayment } from '../api/payment.api'
+import { createAddress, getAddresses } from '../api/catalog.api'
+import type { DeliveryAddress } from '../api/catalog.api'
+import { CURRENCY, PAYMENT_TYPE_ONLINE } from '../constants'
+
+type CartLine = ReturnType<typeof useCart>['items'][number]
+
+const inputClass =
+  'w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]'
+const labelClass = 'block text-sm font-medium text-[#1C1C1C] mb-1.5'
+const cardClass = 'bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100'
+
+const errorText = (err: unknown) =>
+  (axios.isAxiosError(err) && (err.response?.data as { error?: string } | undefined)?.error) ||
+  'Ошибка оформления заказа'
 
 const CheckoutPage = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
-  const { items, totalPrice, clearCart } = useCart()
+  const { items } = useCart()
+
+  const [addresses, setAddresses] = useState<DeliveryAddress[]>([])
+  const [addressId, setAddressId] = useState('new')
+  const [form, setForm] = useState({ address: '', entrance: '', floor: '', intercom: '', comment: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [paymentStatus, setPaymentStatus] = useState<'idle' | 'processing' | 'success' | 'failed'>('idle')
-  const [shopId, setShopId] = useState<string | null>(null)
 
-  const [form, setForm] = useState({
-    address: '',
-    entrance: '',
-    floor: '',
-    intercom: '',
-    comment: '',
-  })
+  const selectedIds = (location.state as { productIds?: string[] } | null)?.productIds
+  const checkoutItems = useMemo(
+    () => (selectedIds ? items.filter((i) => selectedIds.includes(i.product_id)) : items),
+    [items, selectedIds],
+  )
+  const groups = useMemo(() => {
+    const map = new Map<string, CartLine[]>()
+    for (const line of checkoutItems) map.set(line.shop_id, [...(map.get(line.shop_id) ?? []), line])
+    return [...map.values()]
+  }, [checkoutItems])
+  const total = checkoutItems.reduce((sum, i) => sum + i.price * i.quantity, 0)
+  const hasPending = Boolean(sessionStorage.getItem(PENDING_CHECKOUT_KEY))
 
   useEffect(() => {
-    if (items.length === 0) return
-    const firstItemShopId = items[0]?.shop_id
-    if (!firstItemShopId) return
-    const allSameShop = items.every(item => item.shop_id === firstItemShopId)
-    if (!allSameShop) {
-      setError('Все товары в корзине должны быть из одного магазина')
-      setShopId(null)
-      return
-    }
-    setShopId(firstItemShopId)
-    setError('')
-  }, [items])
-
-  if (items.length === 0) {
-    return (
-      <div className="text-center py-16">
-        <FaShoppingCart className="text-5xl text-gray-300 mx-auto mb-4" />
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Корзина пуста</h2>
-        <button onClick={() => navigate('/catalog')} className="text-[#8A9A86] hover:underline font-medium inline-block">
-          Перейти в каталог
-        </button>
-      </div>
-    )
-  }
+    if (!user) return
+    getAddresses()
+      .then((list) => {
+        setAddresses(list)
+        const preferred = list.find((a) => a.is_default) ?? list[0]
+        setAddressId(preferred ? preferred.id : 'new')
+      })
+      .catch(() => setAddressId('new'))
+  }, [user])
 
   if (!user) {
     return (
@@ -61,111 +64,64 @@ const CheckoutPage = () => {
         <FaExclamationCircle className="text-5xl text-amber-500 mx-auto mb-4" />
         <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Войдите в аккаунт</h2>
         <p className="text-gray-400 mb-4">Чтобы оформить заказ, войдите в свой аккаунт</p>
-        <button onClick={() => navigate('/login')} className="text-[#8A9A86] hover:underline font-medium inline-block">
-          Войти
-        </button>
+        <Link to="/login" className="text-[#8A9A86] hover:underline font-medium">Войти</Link>
       </div>
     )
   }
 
-  if (!shopId) {
+  if (checkoutItems.length === 0) {
     return (
       <div className="text-center py-16">
-        <FaExclamationCircle className="text-5xl text-amber-500 mx-auto mb-4" />
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Не удалось определить магазин</h2>
-        <p className="text-gray-400 mb-4">Попробуйте добавить товары заново</p>
-        <button onClick={() => navigate('/catalog')} className="text-[#8A9A86] hover:underline font-medium inline-block">
-          Перейти в каталог
-        </button>
+        <FaShoppingCart className="text-5xl text-gray-300 mx-auto mb-4" />
+        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Нечего оформлять</h2>
+        <Link to="/catalog" className="text-[#8A9A86] hover:underline font-medium">Перейти в каталог</Link>
       </div>
     )
   }
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [e.target.name]: e.target.value })
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
     setError('')
     setLoading(true)
-    setPaymentStatus('processing')
-
+    const createdOrderIds: string[] = []
     try {
-      // 1. Создаём адрес доставки
-      const addressData = {
-        name: 'Доставка',
-        address: form.address,
-        entrance: form.entrance,
-        floor: form.floor,
-        intercom: form.intercom,
-        comment: form.comment,
-        is_default: false,
+      let deliveryAddressId = addressId
+      if (addressId === 'new') {
+        const address = await createAddress({
+          name: 'Доставка',
+          address: form.address,
+          entrance: form.entrance,
+          floor: form.floor,
+          intercom: form.intercom,
+          is_default: addresses.length === 0,
+        })
+        deliveryAddressId = address.id
       }
 
-      const address = await createAddress(addressData)
-      console.log('Адрес создан:', address)
-
-      // 2. Создаём заказ (оплата только онлайн — payment_type_id = 3)
-      const orderData = {
-        shop_id: shopId,
-        delivery_address_id: address.id,
-        payment_type_id: 3, // 3 = онлайн-оплата
-        comment: form.comment,
-        items: items.map((item) => ({
-          product_id: item.product_id,
-          quantity: item.quantity,
-        })),
+      const payments: PendingPayment[] = []
+      for (const lines of groups) {
+        const order = await createOrder({
+          delivery_address_id: deliveryAddressId,
+          payment_type_id: PAYMENT_TYPE_ONLINE,
+          comment: form.comment,
+          items: lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
+        })
+        createdOrderIds.push(order.id)
+        const payment = await createPayment({ order_id: order.id, payment_method: 'card' })
+        payments.push({ orderId: order.id, paymentId: payment.id, amount: payment.amount })
       }
 
-      const order = await createOrder(orderData)
-      console.log('Заказ создан:', order)
-
-      // 3. Создаём платёж (всегда онлайн)
-      const paymentData = {
-        order_id: order.id,
-        amount: totalPrice,
-        payment_method: 'online',
-      }
-
-      const payment = await createPayment(paymentData)
-      console.log('Платёж создан:', payment)
-
-      // 4. Ожидаем оплату
-      let attempts = 0
-      const maxAttempts = 10
-      let paymentCompleted = false
-
-      while (attempts < maxAttempts && !paymentCompleted) {
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-        attempts++
-
-        const statusResponse = await getPaymentStatus(payment.id)
-        console.log(`Попытка ${attempts}: статус платежа - ${statusResponse.status}`)
-
-        if (statusResponse.status === 'completed') {
-          paymentCompleted = true
-          setPaymentStatus('success')
-          clearCart()
-          navigate('/checkout/success', { state: { orderId: order.id } })
-          break
-        }
-
-        if (statusResponse.status === 'failed') {
-          setPaymentStatus('failed')
-          setError('Оплата не прошла. Попробуйте оформить заказ снова.')
-          break
-        }
-      }
-
-      if (!paymentCompleted && paymentStatus !== 'failed') {
-        setError('Превышено время ожидания оплаты. Попробуйте снова.')
-        setPaymentStatus('failed')
-      }
-    } catch (err: any) {
-      console.error('Ошибка:', err)
-      setError(err.response?.data?.error || 'Ошибка оформления заказа')
-      setPaymentStatus('failed')
+      const pending: PendingCheckout = { payments, productIds: checkoutItems.map((i) => i.product_id) }
+      sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify(pending))
+      navigate('/checkout/pay', { state: pending })
+    } catch (err) {
+      // откатываем уже созданные заказы (отмена возможна, пока они pending)
+      await Promise.allSettled(createdOrderIds.map((id) => cancelOrder(id)))
+      setError(errorText(err))
     } finally {
       setLoading(false)
     }
@@ -178,142 +134,113 @@ const CheckoutPage = () => {
         Оформление заказа
       </h1>
 
+      {hasPending && (
+        <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-center justify-between gap-3">
+          <span>У вас есть неоплаченный заказ.</span>
+          <Link to="/checkout/pay" className="font-medium text-[#8A9A86] hover:underline">Продолжить оплату</Link>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
+        <div className={`md:col-span-2 ${cardClass}`}>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1.5">
-                Адрес доставки *
-              </label>
-              <input
-                type="text"
-                name="address"
-                value={form.address}
-                onChange={handleChange}
-                placeholder="г. Минск, ул. Независимости, д. 10, кв. 25"
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1.5">
-                  Подъезд
+              <label className={labelClass}>Адрес доставки *</label>
+              <div className="space-y-2">
+                {addresses.map((a) => (
+                  <label
+                    key={a.id}
+                    className={`flex items-start gap-3 p-3 border rounded-xl cursor-pointer transition ${
+                      addressId === a.id ? 'border-[#8A9A86] bg-[#8A9A86]/5' : 'border-gray-200 hover:border-[#8A9A86]'
+                    }`}
+                  >
+                    <input type="radio" name="addr" checked={addressId === a.id}
+                      onChange={() => setAddressId(a.id)} className="mt-1 accent-[#8A9A86]" />
+                    <span className="text-sm text-[#1C1C1C]">{a.address}</span>
+                  </label>
+                ))}
+                <label
+                  className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition ${
+                    addressId === 'new' ? 'border-[#8A9A86] bg-[#8A9A86]/5' : 'border-gray-200 hover:border-[#8A9A86]'
+                  }`}
+                >
+                  <input type="radio" name="addr" checked={addressId === 'new'}
+                    onChange={() => setAddressId('new')} className="accent-[#8A9A86]" />
+                  <span className="text-sm text-[#1C1C1C]">Новый адрес</span>
                 </label>
-                <input
-                  type="text"
-                  name="entrance"
-                  value={form.entrance}
-                  onChange={handleChange}
-                  placeholder="1"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1.5">
-                  Этаж
-                </label>
-                <input
-                  type="text"
-                  name="floor"
-                  value={form.floor}
-                  onChange={handleChange}
-                  placeholder="5"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1.5">
-                  Домофон
-                </label>
-                <input
-                  type="text"
-                  name="intercom"
-                  value={form.intercom}
-                  onChange={handleChange}
-                  placeholder="25"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
-                />
               </div>
             </div>
 
-            {/* Уведомление о согласовании доставки */}
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-              <div className="flex items-start gap-3">
+            {addressId === 'new' && (
+              <>
+                <input name="address" value={form.address} onChange={handleChange} required
+                  placeholder="г. Гомель, ул. Советская, д. 10, кв. 25" className={inputClass} />
+                <div className="grid grid-cols-3 gap-3">
+                  <input name="entrance" value={form.entrance} onChange={handleChange} placeholder="Подъезд" className={inputClass} />
+                  <input name="floor" value={form.floor} onChange={handleChange} placeholder="Этаж" className={inputClass} />
+                  <input name="intercom" value={form.intercom} onChange={handleChange} placeholder="Домофон" className={inputClass} />
+                </div>
+              </>
+            )}
+
+            {!user.phone && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
                 <FaInfoCircle className="text-amber-600 text-lg mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-sm font-medium text-amber-800">Согласование доставки</p>
-                  <p className="text-xs text-amber-700 mt-0.5">
-                    После подтверждения заказа продавец свяжется с вами по указанному номеру телефона для согласования даты и времени доставки.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Онлайн-оплата (информационный блок) */}
-            <div className="bg-[#8A9A86]/5 border border-[#8A9A86]/20 rounded-xl p-4">
-              <div className="flex items-start gap-3">
-                <FaCreditCard className="text-[#8A9A86] text-lg mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-sm font-medium text-[#1C1C1C]">Онлайн-оплата</p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Оплата производится на сайте. После оформления заказа вы будете перенаправлены на страницу оплаты.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1.5">
-                Комментарий к заказу
-              </label>
-              <textarea
-                name="comment"
-                value={form.comment}
-                onChange={handleChange}
-                placeholder="Позвоните за 15 минут до доставки"
-                rows={3}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C] resize-none"
-              />
-            </div>
-
-            {error && (
-              <div className="bg-red-50 text-red-500 p-3 rounded-xl text-sm border border-red-100">
-                {error}
+                <p className="text-sm text-amber-800">
+                  В профиле не указан телефон: продавцу не по чему будет согласовать доставку.{' '}
+                  <Link to="/profile" className="font-medium text-[#8A9A86] hover:underline">Добавить номер</Link>
+                </p>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-[#8A9A86] text-white py-3 rounded-xl hover:bg-[#7A8A76] transition flex items-center justify-center gap-2 text-base font-medium disabled:opacity-50"
-            >
-              {loading ? 'Обработка...' : 'Перейти к оплате'}
+            <div className="bg-[#8A9A86]/5 border border-[#8A9A86]/20 rounded-xl p-4 flex items-start gap-3">
+              <FaCreditCard className="text-[#8A9A86] text-lg mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-[#1C1C1C]">Онлайн-оплата картой</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Следующий шаг: ввод данных карты. {groups.length > 1 && 'Товары из разных магазинов оформятся отдельными заказами, оплата одной картой.'}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>Комментарий к заказу</label>
+              <textarea name="comment" value={form.comment} onChange={handleChange} rows={3}
+                placeholder="Позвоните за 15 минут до доставки" className={`${inputClass} resize-none`} />
+            </div>
+
+            {error && <div className="bg-red-50 text-red-500 p-3 rounded-xl text-sm border border-red-100">{error}</div>}
+
+            <button type="submit" disabled={loading}
+              className="w-full bg-[#8A9A86] text-white py-3 rounded-xl hover:bg-[#7A8A76] transition text-base font-medium disabled:opacity-50">
+              {loading ? 'Оформляем...' : 'Перейти к оплате'}
             </button>
           </form>
         </div>
 
         <div className="md:col-span-1">
-          <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 sticky top-4 border border-gray-100">
+          <div className={`${cardClass} sticky top-4`}>
             <h2 className="font-semibold text-[#1C1C1C] mb-4 flex items-center gap-2">
-              <FaShoppingCart className="text-[#8A9A86]" />
-              Ваш заказ
+              <FaShoppingCart className="text-[#8A9A86]" /> Ваш заказ
             </h2>
-            <div className="space-y-2 max-h-48 overflow-y-auto">
-              {items.map((item) => (
-                <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 pb-1.5">
-                  <span className="text-[#1C1C1C]">{item.name} × {item.quantity}</span>
-                  <span className="text-[#1C1C1C] font-medium">{item.price * item.quantity} BYN</span>
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {groups.map((lines, idx) => (
+                <div key={lines[0].shop_id}>
+                  {groups.length > 1 && <p className="text-xs text-gray-400 mb-1">Заказ {idx + 1}</p>}
+                  {lines.map((item) => (
+                    <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 pb-1.5">
+                      <span className="text-[#1C1C1C]">{item.name} × {item.quantity}</span>
+                      <span className="text-[#1C1C1C] font-medium">{item.price * item.quantity} {CURRENCY}</span>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
-            <div className="border-t border-gray-100 pt-3 mt-3">
-              <div className="flex justify-between font-semibold text-base">
-                <span className="text-[#1C1C1C]">Итого</span>
-                <span className="text-[#8A9A86]">{totalPrice} BYN</span>
-              </div>
+            <div className="border-t border-gray-100 pt-3 mt-3 flex justify-between font-semibold text-base">
+              <span className="text-[#1C1C1C]">Итого</span>
+              <span className="text-[#8A9A86]">{total} {CURRENCY}</span>
             </div>
+            <p className="text-xs text-gray-400 mt-2">Итоговую сумму подтверждает сервер по актуальным ценам.</p>
           </div>
         </div>
       </div>

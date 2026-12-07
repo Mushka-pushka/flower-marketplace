@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FaUsers, FaUserCheck, FaUserTimes, FaSearch, FaEnvelope, FaCalendar } from 'react-icons/fa'
-import { adminGetUsers, adminUpdateUserStatus, type UsersListResponse } from '../api/admin.api'
+import { adminGetUsers, adminUpdateUserStatus } from '../api/admin.api'
 
 interface User {
   id: string
@@ -15,79 +15,60 @@ interface User {
 }
 
 const AdminUsersPage = () => {
-  const [allUsers, setAllUsers] = useState<User[]>([])
   const [users, setUsers] = useState<User[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [debounced, setDebounced] = useState('')
   const [filterRole, setFilterRole] = useState('')
   const [limit] = useState(10)
   const [offset, setOffset] = useState(0)
 
-  // Загружаем пользователей при монтировании и при смене роли
+  // Debounce поиска (300 мс)
   useEffect(() => {
-    fetchUsers()
-  }, [filterRole])
+    const t = setTimeout(() => {
+      setDebounced(search.trim())
+      setOffset(0)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [search])
 
-  const fetchUsers = async () => {
-    try {
-      setLoading(true)
-      // Загружаем ВСЕХ пользователей с большим лимитом
-      const data: UsersListResponse = await adminGetUsers({
-        role: filterRole || undefined,
-        limit: 1000, // Загружаем всех
-        offset: 0
-      })
-      
-      console.log('Загружено пользователей:', data.users?.length)
-      
-      // Скрываем админа
-      const filteredUsers = (data.users || []).filter(
-        (user: User) => user.role !== 'admin'
-      )
-      
-      setAllUsers(filteredUsers)
-      setUsers(filteredUsers)
-    } catch (error) {
-      console.error('Ошибка загрузки пользователей:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Фильтрация на фронтенде (поиск)
+  // Загрузка пользователей с сервера
   useEffect(() => {
-    console.log('Поиск:', searchQuery)
-    const filtered = allUsers.filter((user) => {
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase().trim()
-        const fullName = `${user.first_name || ''} ${user.last_name || ''}`.toLowerCase()
-        const email = user.email.toLowerCase()
-        
-        // Проверяем совпадение
-        const match = fullName.includes(query) || email.includes(query)
-        if (match) {
-          console.log('Найден:', user.email, user.first_name, user.last_name)
-        }
-        return match
-      }
-      return true
+    let cancelled = false
+    setLoading(true)
+    adminGetUsers({
+      role: filterRole || undefined,
+      search: debounced || undefined,
+      limit,
+      offset,
     })
-    
-    console.log('Найдено пользователей:', filtered.length)
-    setUsers(filtered)
-    setOffset(0)
-  }, [searchQuery, allUsers])
+      .then((data) => {
+        if (cancelled) return
+        setUsers(data.users ?? [])
+        setTotal(data.total ?? 0)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setUsers([])
+        setTotal(0)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [filterRole, debounced, offset, limit])
 
   const toggleUserStatus = async (userId: string, currentStatus: boolean) => {
     if (!confirm(`Вы уверены, что хотите ${currentStatus ? 'заблокировать' : 'разблокировать'} этого пользователя?`)) return
 
     try {
       await adminUpdateUserStatus(userId, !currentStatus)
-      setAllUsers(allUsers.map(u => 
-        u.id === userId ? { ...u, is_active: !currentStatus } : u
-      ))
-    } catch (error) {
-      console.error('Ошибка обновления статуса:', error)
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, is_active: !currentStatus } : u)),
+      )
+    } catch {
+      // Ошибку покажет интерсептор
     }
   }
 
@@ -109,8 +90,7 @@ const AdminUsersPage = () => {
     return map[role] || 'bg-gray-50 text-gray-600 border-gray-200'
   }
 
-  const paginatedUsers = users.slice(offset, offset + limit)
-  const totalPages = Math.ceil(users.length / limit)
+  const totalPages = Math.ceil(total / limit)
   const currentPage = Math.floor(offset / limit) + 1
 
   const goToPreviousPage = () => {
@@ -119,12 +99,8 @@ const AdminUsersPage = () => {
   }
 
   const goToNextPage = () => {
-    setOffset(Math.min(offset + limit, users.length - limit))
+    setOffset(offset + limit)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  if (loading) {
-    return <div className="text-center py-8 text-gray-400">Загрузка пользователей...</div>
   }
 
   return (
@@ -134,7 +110,7 @@ const AdminUsersPage = () => {
           <FaUsers className="text-[#8A9A86]" />
           Управление пользователями
           <span className="text-sm text-gray-400 font-normal ml-2">
-            ({users.length} пользователей)
+            ({total} пользователей)
           </span>
         </h2>
       </div>
@@ -146,8 +122,8 @@ const AdminUsersPage = () => {
           <input
             type="text"
             placeholder="Поиск по email или имени..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C] text-sm"
           />
         </div>
@@ -166,13 +142,15 @@ const AdminUsersPage = () => {
         </select>
 
         <span className="text-sm text-gray-400 ml-auto whitespace-nowrap">
-          Найдено: {users.length}
+          Найдено: {total}
         </span>
       </div>
 
       {/* Таблица */}
-      <div className="overflow-x-auto bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100">
-        {paginatedUsers.length === 0 ? (
+      <div className={`overflow-x-auto bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        {loading && users.length === 0 ? (
+          <div className="text-center py-12 text-gray-400">Загрузка пользователей...</div>
+        ) : users.length === 0 ? (
           <div className="text-center py-12 text-gray-400">
             <FaUsers className="text-4xl mx-auto mb-3 text-gray-300" />
             <p>Пользователи не найдены</p>
@@ -191,7 +169,7 @@ const AdminUsersPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {paginatedUsers.map((user) => (
+                {users.map((user) => (
                   <tr key={user.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
                     <td className="p-3">
                       <span className="font-medium text-[#1C1C1C]">
@@ -235,7 +213,8 @@ const AdminUsersPage = () => {
                     <td className="p-3 text-center">
                       <button
                         onClick={() => toggleUserStatus(user.id, user.is_active)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 mx-auto ${
+                        disabled={user.role === 'admin'}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 mx-auto disabled:opacity-30 disabled:cursor-not-allowed ${
                           user.is_active 
                             ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200' 
                             : 'bg-green-50 text-green-600 hover:bg-green-100 border border-green-200'
@@ -274,7 +253,7 @@ const AdminUsersPage = () => {
                 </span>
                 <button
                   onClick={goToNextPage}
-                  disabled={offset + limit >= users.length}
+                  disabled={offset + limit >= total}
                   className="px-4 py-2 border border-gray-200 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition text-sm"
                 >
                   Вперед

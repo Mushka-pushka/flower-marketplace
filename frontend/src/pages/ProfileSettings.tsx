@@ -3,10 +3,12 @@ import { FaUser, FaCamera, FaSave, FaKey, FaEye, FaEyeSlash } from 'react-icons/
 import { useAuth } from '../context/AuthContext'
 import { updateProfile, changePassword } from '../api/auth.api'
 import { uploadAvatar } from '../api/upload.api'
+import { assetUrl } from '../api/session' // или '../utils/assets'
+import { ASSET_ORIGINS } from '../constants'
 import { toast } from 'react-hot-toast'
 
 const ProfileSettings = () => {
-  const { user, updateUser } = useAuth() 
+  const { user, updateUser } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Личные данные
@@ -16,11 +18,8 @@ const ProfileSettings = () => {
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '')
   const [loading, setLoading] = useState(false)
 
-  console.log('Avatar URL from user:', user?.avatar_url)
-  console.log('Avatar URL state:', avatarUrl)
-
-  // Полный URL для аватара
-  const avatarFullUrl = avatarUrl ? `http://localhost:8081${avatarUrl}` : ''
+  // Полный URL для аватара через утилиту
+  const avatarFullUrl = avatarUrl ? assetUrl(avatarUrl, ASSET_ORIGINS.avatars) : ''
 
   // Смена пароля
   const [oldPassword, setOldPassword] = useState('')
@@ -41,20 +40,16 @@ const ProfileSettings = () => {
         last_name: lastName,
         phone,
       })
-      console.log('Profile updated:', updatedUser)
-      // Обновляем данные в контексте через updateUser
       if (user) {
         updateUser({
           first_name: updatedUser.first_name,
           last_name: updatedUser.last_name,
           phone: updatedUser.phone,
         })
-        console.log('User updated in context via updateUser')
       }
       toast.success('Профиль обновлён')
-    } catch (error) {
-      console.error('Ошибка обновления профиля:', error)
-      toast.error('Не удалось обновить профиль')
+    } catch {
+      // Ошибку покажет глобальный интерсептор
     } finally {
       setLoading(false)
     }
@@ -63,12 +58,12 @@ const ProfileSettings = () => {
   // Смена пароля
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (newPassword.length < 6) {
       toast.error('Новый пароль должен содержать минимум 6 символов')
       return
     }
-    
+
     if (newPassword !== confirmPassword) {
       toast.error('Пароли не совпадают')
       return
@@ -81,9 +76,8 @@ const ProfileSettings = () => {
       setOldPassword('')
       setNewPassword('')
       setConfirmPassword('')
-    } catch (error: any) {
-      console.error('Ошибка смены пароля:', error)
-      toast.error(error.response?.data?.error || 'Не удалось сменить пароль')
+    } catch {
+      // Ошибку покажет глобальный интерсептор (например, неверный старый пароль)
     } finally {
       setPasswordLoading(false)
     }
@@ -94,35 +88,22 @@ const ProfileSettings = () => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    console.log('File selected:', file.name, file.type, file.size)
-
-    // Проверка типа и размера
-    if (!file.type.startsWith('image/')) {
-      toast.error('Файл должен быть изображением')
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Файл слишком большой (макс. 5MB)')
+    // Проверка типа файла (строго JPEG, PNG, GIF, WebP)
+    if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
+      toast.error('Допустимы JPEG, PNG, GIF и WebP')
       return
     }
 
     try {
       const result = await uploadAvatar(file)
-      console.log('Upload result:', result)
-      console.log('Avatar URL from response:', result.avatar_url)
-      
-      setAvatarUrl(result.avatar_url)
-      console.log('Avatar URL state updated to:', result.avatar_url)
-      
-      // Обновляем пользователя в контексте через updateUser
+      setAvatarUrl(result.avatar_url ?? '')
+
       if (user) {
         updateUser({ avatar_url: result.avatar_url })
-        console.log('User updated in context with avatar via updateUser')
       }
       toast.success('Аватар обновлён')
-    } catch (error) {
-      console.error('Ошибка загрузки аватара:', error)
-      toast.error('Не удалось загрузить аватар')
+    } catch {
+
     }
   }
 
@@ -137,15 +118,15 @@ const ProfileSettings = () => {
         {/* Личные данные */}
         <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
           <h3 className="text-lg font-semibold text-[#1C1C1C] mb-4">Личные данные</h3>
-          
+
           <form onSubmit={handleSaveProfile} className="space-y-4">
             {/* Аватар */}
             <div className="flex items-center gap-4">
               <div className="relative w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden border-2 border-gray-200">
                 {avatarFullUrl ? (
-                  <img 
-                    src={avatarFullUrl} 
-                    alt="Avatar" 
+                  <img
+                    src={avatarFullUrl}
+                    alt="Avatar"
                     className="w-full h-full object-cover"
                     key={avatarFullUrl}
                   />
@@ -164,11 +145,11 @@ const ProfileSettings = () => {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
                   onChange={handleAvatarUpload}
                   className="hidden"
                 />
-                <p className="text-xs text-gray-400 mt-1">PNG, JPG до 5MB</p>
+                <p className="text-xs text-gray-400 mt-1">JPEG, PNG, GIF, WebP до 5MB</p>
               </div>
             </div>
 

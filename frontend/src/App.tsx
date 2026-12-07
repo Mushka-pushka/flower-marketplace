@@ -19,6 +19,7 @@ import CartPage from './pages/CartPage'
 import ProfilePage from './pages/ProfilePage'
 import CheckoutPage from './pages/CheckoutPage'
 import CheckoutSuccess from './pages/CheckoutSuccess'
+import PaymentPage from './pages/PaymentPage'
 
 // Компоненты
 import FavoritesList from './components/FavoritesList'
@@ -29,7 +30,15 @@ import { FaHeart } from 'react-icons/fa'
 import './index.css'
 
 function AppContent() {
-  const { user } = useAuth()
+  const { user, isLoading } = useAuth()
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-400">
+        Загрузка...
+      </div>
+    )
+  }
 
   const renderHeader = () => {
     if (user?.role === 'admin') return <HeaderAdmin />
@@ -54,28 +63,37 @@ function AppContent() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
+          {/* Покупательские маршруты (только для customer) */}
           <Route path="/cart" element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['customer']}>
               <CartPage />
             </ProtectedRoute>
           } />
+          
+          {/* Профиль доступен всем авторизованным */}
           <Route path="/profile" element={
             <ProtectedRoute>
               <ProfilePage />
             </ProtectedRoute>
           } />
+
           <Route path="/checkout" element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['customer']}>
               <CheckoutPage />
             </ProtectedRoute>
           } />
+          <Route path="/checkout/pay" element={
+            <ProtectedRoute allowedRoles={['customer']}>
+              <PaymentPage />
+            </ProtectedRoute>
+          } />
           <Route path="/checkout/success" element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['customer']}>
               <CheckoutSuccess />
             </ProtectedRoute>
           } />
           <Route path="/favorites" element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['customer']}>
               <div className="max-w-4xl mx-auto">
                 <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
                   <FaHeart className="text-[#8A9A86]" />
@@ -85,6 +103,8 @@ function AppContent() {
               </div>
             </ProtectedRoute>
           } />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </div>

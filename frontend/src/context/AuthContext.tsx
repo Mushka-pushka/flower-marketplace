@@ -1,18 +1,15 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { getProfile } from '../api/auth.api'  
-
-interface User {
-  id: string
-  email: string
-  role: 'customer' | 'seller' | 'admin'
-  first_name: string
-  last_name: string
-  phone: string
-  avatar_url?: string
-  shop_id?: string 
-  shop_name?: string
-}
+import { getProfile, type User } from '../api/auth.api'
+import {
+  AUTH_EXPIRED_EVENT, 
+  AUTH_TOKENS_EVENT, 
+  clearSession,
+  getAccessToken, 
+  getRefreshToken, 
+  getStoredUser, 
+  saveUser,
+} from '../api/session'
 
 interface AuthContextType {
   user: User | null
@@ -20,103 +17,79 @@ interface AuthContextType {
   login: (user: User, token: string) => void
   logout: () => void
   isLoading: boolean
-  updateUser: (userData: Partial<User>) => void  
+  updateUser: (userData: Partial<User>) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null)
-  const [token, setToken] = useState<string | null>(null)
+  // Инициализируем токен синхронно из localStorage при старте
+  const [token, setToken] = useState<string | null>(getAccessToken())
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     const loadUser = async () => {
-      const storedToken = localStorage.getItem('access_token')
-      const storedUser = localStorage.getItem('user')
-      
-      console.log('AuthContext: storedToken', storedToken)
-      console.log('AuthContext: storedUser', storedUser)
-
-      if (storedToken) {
-        try {
-          const payload = JSON.parse(atob(storedToken.split('.')[1]))
-          const exp = payload.exp
-          if (exp && Date.now() >= exp * 1000) {
-            console.log('AuthContext: token expired, logging out')
-            localStorage.removeItem('access_token')
-            localStorage.removeItem('refresh_token')
-            localStorage.removeItem('user')
-            setUser(null)
-            setToken(null)
-            setIsLoading(false)
-            return
-          }
-
-          // Токен валидный — загружаем пользователя
-          try {
-            const freshUser = await getProfile()
-            console.log('AuthContext: freshUser', freshUser)
-            setUser(freshUser)
-            setToken(storedToken)
-            localStorage.setItem('user', JSON.stringify(freshUser))
-            setIsLoading(false)
-            return
-          } catch (error) {
-            console.log('AuthContext: failed to fetch profile, using stored user')
-            if (storedUser) {
-              try {
-                setUser(JSON.parse(storedUser))
-                setToken(storedToken)
-                setIsLoading(false)
-                return
-              } catch {}
-            }
-            localStorage.removeItem('access_token')
-            localStorage.removeItem('user')
-            setUser(null)
-            setToken(null)
-          }
-        } catch (error) {
-          console.error('AuthContext: error parsing token', error)
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('user')
-          setUser(null)
-          setToken(null)
-        }
-      } else {
-        console.log('AuthContext: no token found')
-        setUser(null)
-        setToken(null)
+      // Если нет ни access, ни refresh токена — сразу завершаем загрузку
+      if (!getAccessToken() && !getRefreshToken()) {
+        setIsLoading(false)
+        return
       }
-      setIsLoading(false)
+
+      try {
+        // Пытаемся получить свежий профиль. 
+        // Если access истек, axios-интерсептор попытается обновить его по refresh.
+        const fresh = await getProfile()
+        setUser(fresh)
+        saveUser(fresh)
+      } catch {
+        // Если запрос упал (сессия истекла или сеть пропала)
+        // Берем кэшированного пользователя (если сеть пропала) 
+        // или null (если сессия истекла и clearSession уже сработал)
+        setUser(getStoredUser<User>())
+      } finally {
+        setToken(getAccessToken())
+        setIsLoading(false)
+      }
     }
 
     loadUser()
+
+    // Слушаем события обновления токена (из интерсептора)
+    const onTokens = () => setToken(getAccessToken())
+    // Слушаем событие полного истечения сессии
+    const onExpired = () => {
+      setUser(null)
+      setToken(null)
+    }
+
+    window.addEventListener(AUTH_TOKENS_EVENT, onTokens)
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+
+    return () => {
+      window.removeEventListener(AUTH_TOKENS_EVENT, onTokens)
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    }
   }, [])
 
   const login = (userData: User, tokenData: string) => {
     setUser(userData)
     setToken(tokenData)
-    localStorage.setItem('user', JSON.stringify(userData))
-    localStorage.setItem('access_token', tokenData)
+    saveUser(userData)
+    // saveTokens уже должен был быть вызван в auth.api при логине
   }
 
   const logout = () => {
-    console.log('logout called!')
+    clearSession()
     setUser(null)
     setToken(null)
-    localStorage.removeItem('user')
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
   }
 
   const updateUser = (userData: Partial<User>) => {
-    if (user) {
-      const updatedUser = { ...user, ...userData }
-      setUser(updatedUser)
-      localStorage.setItem('user', JSON.stringify(updatedUser))
-    }
+    if (!user) return
+    const updated = { ...user, ...userData }
+    setUser(updated)
+    saveUser(updated)
   }
 
   return (

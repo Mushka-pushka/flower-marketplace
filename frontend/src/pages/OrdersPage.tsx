@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   FaBox,
   FaTimes,
@@ -8,17 +9,23 @@ import {
   FaChevronRight,
   FaStar,
   FaRegStar,
+  FaCreditCard,
 } from 'react-icons/fa'
-import { getMyOrderItems, getOrderDetails, cancelOrder } from '../api/order.api'
+import { getMyOrderItems, getOrderDetails } from '../api/order.api'
 import type { OrderItemWithStatus, OrderDetails } from '../api/order.api'
+import { getPaymentByOrder, createPayment, PENDING_CHECKOUT_KEY } from '../api/payment.api'
+import type { PendingCheckout } from '../api/payment.api'
+import { getMyReviews, createReview } from '../api/catalog.api'
 import OrderTimeline from '../components/OrderTimeline'
 import { useAuth } from '../context/AuthContext'
 import { toast } from 'react-hot-toast'
-import { createReview } from '../api/catalog.api'
-import client from '../api/client'
 import ProductModal from '../components/ProductModal'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
+import { CURRENCY } from '../constants'
+import { usePolling } from '../hooks/usePolling'
 
 const OrdersPage = () => {
+  const navigate = useNavigate()
   const { user } = useAuth()
   const [orderItems, setOrderItems] = useState<OrderItemWithStatus[]>([])
   const [loading, setLoading] = useState(true)
@@ -27,12 +34,12 @@ const OrdersPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [limit] = useState(10)
   const [offset, setOffset] = useState(0)
-  const [total, setTotal] = useState(0)
 
   // Состояния для модалки отзыва
   const [reviewModal, setReviewModal] = useState<{
     productId: string
     productName: string
+    orderId: string
   } | null>(null)
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
@@ -41,6 +48,9 @@ const OrdersPage = () => {
 
   // Состояние для модалки товара из каталога
   const [productModalId, setProductModalId] = useState<string | null>(null)
+
+  // Блокировка скролла для модалки деталей заказа
+  useBodyScrollLock(isModalOpen)
 
   const fetchOrderItems = async () => {
     if (!user) {
@@ -51,30 +61,25 @@ const OrdersPage = () => {
     try {
       setLoading(true)
       const data = await getMyOrderItems()
-      console.log('Order items data:', data)
       if (Array.isArray(data)) {
         setOrderItems(data)
-        setTotal(data.length)
       } else {
         setOrderItems([])
-        setTotal(0)
       }
     } catch (err: any) {
       console.error('Ошибка загрузки заказов:', err)
       setError(err.response?.data?.error || 'Ошибка загрузки заказов')
       setOrderItems([])
-      setTotal(0)
     } finally {
       setLoading(false)
     }
   }
 
-  // Загружаем список отзывов пользователя
   const fetchUserReviews = async () => {
     try {
-      const response = await client.get('/catalog/reviews/me')
+      const reviews = await getMyReviews()
       const reviewMap: Record<string, boolean> = {}
-      response.data.forEach((review: any) => {
+      reviews.forEach((review) => {
         reviewMap[review.product_id] = true
       })
       setHasReviewed(reviewMap)
@@ -83,7 +88,6 @@ const OrdersPage = () => {
     }
   }
 
-  // Загружаем заказы только для покупателей
   useEffect(() => {
     if (user?.role === 'customer') {
       fetchOrderItems()
@@ -91,40 +95,33 @@ const OrdersPage = () => {
       setLoading(false)
       setOrderItems([])
     }
-  }, [user, limit, offset])
+  }, [user])
 
   useEffect(() => {
-    if (isModalOpen) {
-      document.body.style.overflow = 'hidden'
-      // Загружаем отзывы пользователя при открытии модалки
-      if (user) {
-        fetchUserReviews()
-      }
-    } else {
-      document.body.style.overflow = 'auto'
-    }
-    return () => {
-      document.body.style.overflow = 'auto'
+    if (isModalOpen && user) {
+      fetchUserReviews()
     }
   }, [isModalOpen, user])
 
-  // Блокировка скролла при открытии модалки товара
-  useEffect(() => {
-    if (productModalId) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = 'auto'
+  usePolling(fetchOrderItems, 15000, Boolean(user))
+
+  // Группировка позиций по заказам
+  const orders = useMemo(() => {
+    const map = new Map<string, OrderItemWithStatus[]>()
+    for (const it of orderItems) {
+      map.set(it.order_id, [...(map.get(it.order_id) ?? []), it])
     }
-    return () => {
-      document.body.style.overflow = 'auto'
-    }
-  }, [productModalId])
+    return [...map.values()]
+  }, [orderItems])
+
+  const total = orders.length
+  const totalPages = Math.ceil(total / limit)
+  const currentPage = Math.floor(offset / limit) + 1
+  const pageOrders = orders.slice(offset, offset + limit)
 
   const handleOrderClick = async (orderId: string) => {
     try {
       const details = await getOrderDetails(orderId)
-      console.log('Order details:', details)
-      console.log('Items:', details.items)
       setSelectedOrder(details)
       setIsModalOpen(true)
     } catch (err) {
@@ -133,22 +130,27 @@ const OrdersPage = () => {
     }
   }
 
-  const handleCancelOrder = async (orderId: string) => {
-    if (!confirm('Вы уверены, что хотите отменить заказ?')) return
+  const handlePayOrder = async (orderId: string) => {
     try {
-      await cancelOrder(orderId)
-      toast.success('Заказ отменен')
-      setIsModalOpen(false)
-      await fetchOrderItems()
-    } catch (error) {
-      console.error('Ошибка отмены заказа:', error)
-      toast.error('Не удалось отменить заказ')
+      let payment
+      try {
+        payment = await getPaymentByOrder(orderId, { silent: true })
+      } catch {
+        payment = await createPayment({ order_id: orderId, payment_method: 'card' })
+      }
+      const pending: PendingCheckout = {
+        payments: [{ orderId, paymentId: payment.id, amount: payment.amount }],
+        productIds: [],
+      }
+      sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify(pending))
+      navigate('/checkout/pay', { state: pending })
+    } catch {
+      toast.error('Не удалось перейти к оплате')
     }
   }
 
-  // Обработчики для отзыва из заказа
-  const handleOpenReviewModal = (productId: string, productName: string) => {
-    setReviewModal({ productId, productName })
+  const handleOpenReviewModal = (productId: string, productName: string, orderId: string) => {
+    setReviewModal({ productId, productName, orderId })
     setReviewRating(5)
     setReviewComment('')
   }
@@ -165,10 +167,10 @@ const OrdersPage = () => {
         product_id: reviewModal.productId,
         rating: reviewRating,
         comment: reviewComment.trim(),
+        order_id: reviewModal.orderId,
       })
       toast.success('Спасибо за ваш отзыв!')
       setReviewModal(null)
-      // Обновляем список отзывов
       await fetchUserReviews()
       await fetchOrderItems()
     } catch (error) {
@@ -179,7 +181,6 @@ const OrdersPage = () => {
     }
   }
 
-  // Обработчики для модалки товара
   const handleViewProduct = (productId: string) => {
     setProductModalId(productId)
   }
@@ -190,9 +191,9 @@ const OrdersPage = () => {
 
   const getStatusLabel = (status: string) => {
     const map: Record<string, string> = {
-      pending: 'Ожидает подтверждения',
-      paid: 'Оплачен',
-      confirmed: 'Подтверждён',
+      pending: 'Ожидает оплаты',
+      paid: 'Оплачен, ждёт подтверждения',
+      confirmed: 'Подтверждён продавцом',
       preparing: 'Собирается',
       packing: 'Упаковывается',
       delivery: 'В доставке',
@@ -216,9 +217,6 @@ const OrdersPage = () => {
     return map[status] || 'text-gray-600 bg-gray-50 border-gray-200'
   }
 
-  const totalPages = Math.ceil(total / limit)
-  const currentPage = Math.floor(offset / limit) + 1
-
   const goToPreviousPage = () => {
     setOffset(Math.max(0, offset - limit))
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -229,7 +227,7 @@ const OrdersPage = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  if (loading) {
+  if (loading && orderItems.length === 0) {
     return <div className="text-center py-8 text-gray-400">Загрузка заказов...</div>
   }
 
@@ -237,7 +235,7 @@ const OrdersPage = () => {
     return <div className="text-center py-8 text-red-500">{error}</div>
   }
 
-  if (!orderItems || orderItems.length === 0) {
+  if (total === 0) {
     return (
       <div>
         <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
@@ -256,40 +254,43 @@ const OrdersPage = () => {
         Мои заказы
       </h2>
       <div className="space-y-3">
-        {orderItems.map((item) => (
-          <div
-            key={item.id}
-            onClick={() => handleOrderClick(item.order_id)}
-            className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-4 cursor-pointer border border-gray-100"
-          >
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-sm font-medium text-[#1C1C1C]">{item.product_name}</p>
-                {item.shop_name && (
+        {pageOrders.map((lines) => {
+          const head = lines[0]
+          const sum = lines.reduce((s, l) => s + l.total, 0)
+          const itemsText = lines.map((l) => `${l.product_name} × ${l.quantity}`).join(', ')
+
+          return (
+            <div
+              key={head.order_id}
+              onClick={() => handleOrderClick(head.order_id)}
+              className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-4 cursor-pointer border border-gray-100"
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="text-sm font-medium text-[#1C1C1C]">{itemsText}</p>
+                  {head.shop_name && (
+                    <p className="text-sm text-gray-400">
+                      Магазин: <span className="font-medium text-[#1C1C1C]">{head.shop_name}</span>
+                    </p>
+                  )}
                   <p className="text-sm text-gray-400">
-                    Магазин: <span className="font-medium text-[#1C1C1C]">{item.shop_name}</span>
+                    {new Date(head.created_at).toLocaleDateString('ru-RU', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })}
                   </p>
-                )}
-                <p className="text-sm text-gray-400">
-                  {new Date(item.created_at).toLocaleDateString('ru-RU', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                  })}
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Количество: {item.quantity} шт.
-                </p>
-              </div>
-              <div className="text-right">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.order_status)}`}>
-                  {getStatusLabel(item.order_status)}
-                </span>
-                <p className="text-lg font-bold text-[#8A9A86] mt-1">{item.total} BYN</p>
+                </div>
+                <div className="text-right">
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(head.order_status)}`}>
+                    {getStatusLabel(head.order_status)}
+                  </span>
+                  <p className="text-lg font-bold text-[#8A9A86] mt-1">{sum} {CURRENCY}</p>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       {total > limit && (
@@ -349,7 +350,7 @@ const OrdersPage = () => {
                   </p>
                 )}
                 <p className="text-sm text-gray-400">
-                  Сумма: <span className="font-bold text-[#8A9A86]">{selectedOrder.order.total_amount} BYN</span>
+                  Сумма: <span className="font-bold text-[#8A9A86]">{selectedOrder.order.total_amount} {CURRENCY}</span>
                 </p>
                 <p className="text-sm text-gray-400">
                   Статус:{' '}
@@ -369,8 +370,13 @@ const OrdersPage = () => {
                   statuses={selectedOrder.statuses}
                   orderId={selectedOrder.order.id}
                   currentStatus={selectedOrder.order.current_status}
-                  onStatusUpdate={() => {
-                    fetchOrderItems()
+                  onStatusUpdate={async () => {
+                    await fetchOrderItems()
+                    try {
+                      setSelectedOrder(await getOrderDetails(selectedOrder.order.id))
+                    } catch {
+                      setIsModalOpen(false)
+                    }
                   }}
                 />
               </div>
@@ -390,10 +396,10 @@ const OrdersPage = () => {
                       >
                         <div className="flex-1">
                           <span className="text-gray-400">
-                            {item.quantity} × {item.price} BYN
+                            {item.quantity} × {item.price} {CURRENCY}
                           </span>
                           <span className="text-[#1C1C1C] font-medium ml-2">
-                            {item.total} BYN
+                            {item.total} {CURRENCY}
                           </span>
                           {item.product_name && (
                             <span className="text-[#1C1C1C] ml-2 font-medium">
@@ -407,7 +413,11 @@ const OrdersPage = () => {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation()
-                                handleOpenReviewModal(item.product_id, item.product_name || 'Товар')
+                                handleOpenReviewModal(
+                                  item.product_id, 
+                                  item.product_name || 'Товар',
+                                  selectedOrder.order.id
+                                )
                               }}
                               className="px-3 py-1 text-xs bg-[#8A9A86] text-white rounded-lg hover:bg-[#7A8A76] transition whitespace-nowrap"
                             >
@@ -415,7 +425,6 @@ const OrdersPage = () => {
                             </button>
                           )}
                           
-                          {/* Кнопка "Посмотреть товар" */}
                           {isDelivered && (
                             <button
                               onClick={(e) => {
@@ -440,13 +449,14 @@ const OrdersPage = () => {
                 </div>
               </div>
 
+              {/* Кнопка "Оплатить" для неоплаченных заказов */}
               {selectedOrder.order.current_status === 'pending' && (
                 <div className="border-t border-gray-100 pt-4 mt-4">
                   <button
-                    onClick={() => handleCancelOrder(selectedOrder.order.id)}
-                    className="w-full px-6 py-2.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition border border-red-200 text-sm font-medium"
+                    onClick={() => handlePayOrder(selectedOrder.order.id)}
+                    className="w-full px-6 py-2.5 bg-[#8A9A86] text-white rounded-xl hover:bg-[#7A8A76] transition text-sm font-medium flex items-center justify-center gap-2"
                   >
-                    Отменить заказ
+                    <FaCreditCard /> Оплатить заказ
                   </button>
                 </div>
               )}

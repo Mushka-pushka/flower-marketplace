@@ -7,9 +7,8 @@ import {
   FaExclamationCircle,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
-import { updateShopName, getShopInfo } from '../api/admin.api'
+import { updateShopName, getShopInfo, requestShopVerification } from '../api/admin.api'
 import { toast } from 'react-hot-toast'
-import client from '../api/client'
 
 const SellerShopSettings = () => {
     const { user, updateUser } = useAuth()
@@ -24,12 +23,23 @@ const SellerShopSettings = () => {
         rating: number
     } | null>(null)
 
+    // Флаг: отправлена ли заявка (хранится локально, так как бэкенд не отдает статус "на проверке")
+    const [verificationRequested, setVerificationRequested] = useState(() => {
+        return localStorage.getItem('shop_verification_requested') === '1'
+    })
+
     useEffect(() => {
         const fetchShopInfo = async () => {
             try {
                 const data = await getShopInfo()
                 setShopInfo(data)
                 setShopName(data.name)
+                
+                // Если магазин вдруг верифицировали, сбрасываем локальный флаг
+                if (data.is_verified) {
+                    localStorage.removeItem('shop_verification_requested')
+                    setVerificationRequested(false)
+                }
             } catch (error) {
                 console.error('Ошибка загрузки информации о магазине:', error)
                 toast.error('Не удалось загрузить данные магазина')
@@ -71,9 +81,14 @@ const SellerShopSettings = () => {
 
         setRequesting(true)
         try {
-            await client.post('/admin/shop/request-verification')
+            await requestShopVerification()
             toast.success('Заявка отправлена! Ожидайте проверки администратором.')
-            // Обновляем данные магазина
+            
+            // Сохраняем флаг, чтобы кнопка больше не появлялась
+            localStorage.setItem('shop_verification_requested', '1')
+            setVerificationRequested(true)
+            
+            // Обновляем данные магазина (на случай, если бэкенд сразу изменил is_verified)
             const data = await getShopInfo()
             setShopInfo(data)
         } catch (error: any) {
@@ -122,7 +137,8 @@ const SellerShopSettings = () => {
                             }
                         </p>
 
-                        {!shopInfo?.is_verified && (
+                        {/* Показываем кнопку только если не верифицирован и заявка еще не отправлена */}
+                        {!shopInfo?.is_verified && !verificationRequested && (
                             <button
                                 onClick={handleRequestVerification}
                                 disabled={requesting}
@@ -131,6 +147,13 @@ const SellerShopSettings = () => {
                                 <FaPaperPlane />
                                 {requesting ? 'Отправка...' : 'Отправить на верификацию'}
                             </button>
+                        )}
+
+                        {/* Если заявка уже отправлена, показываем текст ожидания */}
+                        {!shopInfo?.is_verified && verificationRequested && (
+                            <div className="mt-3 px-4 py-2 bg-amber-100 text-amber-800 rounded-xl text-sm font-medium inline-flex items-center gap-2">
+                                <FaPaperPlane /> Заявка отправлена, ожидайте проверки
+                            </div>
                         )}
                     </div>
                 </div>
@@ -148,10 +171,11 @@ const SellerShopSettings = () => {
                             onChange={(e) => setShopName(e.target.value)}
                             className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
                             placeholder="Введите название магазина"
+                            maxLength={100}
                             required
                         />
                         <p className="text-xs text-gray-400 mt-1">
-                            Название будет отображаться в каталоге и в заказах
+                            Название будет отображаться в каталоге и в заказах (до 100 символов)
                         </p>
                     </div>
 

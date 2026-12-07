@@ -20,6 +20,7 @@ import {
 import { adminGetStats, type AdminStats } from '../api/admin.api'
 import { toast } from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
+import { CURRENCY } from '../constants'
 
 const AdminStatsPage = () => {
   const navigate = useNavigate()
@@ -34,10 +35,8 @@ const AdminStatsPage = () => {
     try {
       setLoading(true)
       const data = await adminGetStats()
-      console.log('Stats:', data)
       setStats(data)
-    } catch (error) {
-      console.error('Ошибка:', error)
+    } catch {
       toast.error('Не удалось загрузить статистику')
     } finally {
       setLoading(false)
@@ -63,10 +62,9 @@ const AdminStatsPage = () => {
     return Math.round((value / total) * 100)
   }
 
-  // Функция для перехода по вкладкам
+  // Без перезагрузки страницы
   const goToTab = (tab: string) => {
     navigate(`/profile?tab=${tab}`)
-    window.location.reload()
   }
 
   if (loading) {
@@ -88,6 +86,7 @@ const AdminStatsPage = () => {
 
   const inProgressOrders = 
     (stats.orders_by_status?.pending || 0) +
+    (stats.orders_by_status?.paid || 0) +
     (stats.orders_by_status?.confirmed || 0) +
     (stats.orders_by_status?.preparing || 0) +
     (stats.orders_by_status?.packing || 0) +
@@ -102,6 +101,11 @@ const AdminStatsPage = () => {
     : 0
 
   const usersByRole = stats.users_by_role || {}
+
+  // Расчёт процента комиссии с защитой от деления на ноль
+  const commissionPercent = stats.total_revenue > 0
+    ? Math.round((stats.platform_revenue / stats.total_revenue) * 100)
+    : 0
 
   return (
     <div className="space-y-6">
@@ -142,7 +146,7 @@ const AdminStatsPage = () => {
             <div>
               <p className="text-2xl font-bold text-[#1C1C1C]">{formatCurrency(stats.total_revenue)}</p>
               <p className="text-sm text-gray-400">Общая выручка</p>
-              <p className="text-xs text-gray-400 mt-0.5">BYN</p>
+              <p className="text-xs text-gray-400 mt-0.5">{CURRENCY}</p>
             </div>
           </div>
         </div>
@@ -155,7 +159,7 @@ const AdminStatsPage = () => {
             <div>
               <p className="text-2xl font-bold text-[#1C1C1C]">{formatCurrency(stats.platform_revenue)}</p>
               <p className="text-sm text-gray-400">Комиссия платформы</p>
-              <p className="text-xs text-gray-400 mt-0.5">10% от выручки</p>
+              <p className="text-xs text-gray-400 mt-0.5">{commissionPercent}% от выручки</p>
             </div>
           </div>
         </div>
@@ -183,7 +187,7 @@ const AdminStatsPage = () => {
             <div>
               <p className="text-2xl font-bold text-[#1C1C1C]">{averageOrder}</p>
               <p className="text-sm text-gray-400">Средний чек</p>
-              <p className="text-xs text-gray-400 mt-0.5">BYN</p>
+              <p className="text-xs text-gray-400 mt-0.5">{CURRENCY}</p>
             </div>
           </div>
         </div>
@@ -349,7 +353,7 @@ const AdminStatsPage = () => {
           </div>
           <div className="flex flex-wrap items-center gap-8">
             <div className="text-center">
-              <p className="text-xl font-bold text-[#1C1C1C]">{getPercent(deliveredPercent, 100)}%</p>
+              <p className="text-xl font-bold text-[#1C1C1C]">{deliveredPercent}%</p>
               <p className="text-xs text-gray-400">Доставка</p>
             </div>
             <div className="text-center">

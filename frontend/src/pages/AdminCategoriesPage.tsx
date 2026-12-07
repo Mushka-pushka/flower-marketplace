@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import {
   FaFolder,
   FaPlus,
@@ -11,18 +11,14 @@ import {
   FaFolderOpen,
 } from 'react-icons/fa'
 import { toast } from 'react-hot-toast'
-import client from '../api/client'
-
-interface Category {
-  id: string
-  name: string
-  slug: string
-  description?: string
-  parent_id?: string | null
-  sort_order: number
-  created_at: string
-  product_count?: number
-}
+import {
+  adminGetCategories,
+  createCategory,
+  updateCategory,
+  deleteCategory,
+} from '../api/catalog.api'
+import type { Category } from '../api/catalog.api'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 
 const AdminCategoriesPage = () => {
   const [categories, setCategories] = useState<Category[]>([])
@@ -31,6 +27,9 @@ const AdminCategoriesPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  // Блокировка скролла для модалки
+  useBodyScrollLock(isModalOpen)
 
   // Форма
   const [form, setForm] = useState({
@@ -45,11 +44,9 @@ const AdminCategoriesPage = () => {
   const fetchCategories = async () => {
     try {
       setLoading(true)
-      const response = await client.get('/admin/categories')
-      setCategories(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Ошибка загрузки категорий:', error)
-      toast.error('Не удалось загрузить категории')
+      setCategories(await adminGetCategories()) // product_count
+    } catch {
+      setCategories([])
     } finally {
       setLoading(false)
     }
@@ -85,30 +82,33 @@ const AdminCategoriesPage = () => {
     setIsModalOpen(true)
   }
 
-  // Генерация slug из названия
-  const generateSlug = (name: string) => {
-    return name
+  // Генерация slug (только латиница)
+  const generateSlug = (name: string) =>
+    name
       .toLowerCase()
-      .replace(/[^a-zа-яё0-9]/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '')
-  }
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
 
-  // Обработчик изменения названия (автогенерация slug)
-  const handleNameChange = (name: string) => {
-    setForm(prev => ({
+  // При создании slug обновляется, при редактировании — нет
+  const handleNameChange = (name: string) =>
+    setForm((prev) => ({
       ...prev,
       name,
-      slug: generateSlug(name),
+      ...(editingCategory ? {} : { slug: generateSlug(name) }),
     }))
-  }
 
   // Создание/обновление категории
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (!form.name.trim() || !form.slug.trim()) {
       toast.error('Название и Slug обязательны')
+      return
+    }
+
+    // Валидация slug: только латиница, цифры и дефис
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(form.slug)) {
+      toast.error('Slug: только латиница, цифры и дефис')
       return
     }
 
@@ -123,18 +123,15 @@ const AdminCategoriesPage = () => {
       }
 
       if (editingCategory) {
-        await client.put(`/admin/categories?id=${editingCategory.id}`, payload)
-        toast.success('Категория обновлена')
+        await updateCategory(editingCategory.id, payload)
       } else {
-        await client.post('/admin/categories', payload)
-        toast.success('Категория создана')
+        await createCategory(payload)
       }
-
+      toast.success(editingCategory ? 'Категория обновлена' : 'Категория создана')
       setIsModalOpen(false)
       await fetchCategories()
-    } catch (error: any) {
-      console.error('Ошибка сохранения:', error)
-      toast.error(error.response?.data?.error || 'Ошибка сохранения категории')
+    } catch {
+      // Ошибку уже показал глобальный интерсептор
     } finally {
       setSubmitting(false)
     }
@@ -145,30 +142,47 @@ const AdminCategoriesPage = () => {
     if (!confirm(`Удалить категорию "${category.name}"?`)) return
 
     try {
-      await client.delete(`/admin/categories?id=${category.id}`)
+      await deleteCategory(category.id)
       toast.success('Категория удалена')
       await fetchCategories()
-    } catch (error: any) {
-      console.error('Ошибка удаления:', error)
-      toast.error(error.response?.data?.error || 'Не удалось удалить категорию')
+    } catch {
+      // Ошибку уже показал глобальный интерсептор (например, 409)
     }
   }
 
-  // Фильтрация категорий
-  const filteredCategories = categories.filter((cat) => {
-    if (!searchQuery) return true
-    const query = searchQuery.toLowerCase()
-    return (
-      cat.name.toLowerCase().includes(query) ||
-      cat.slug.toLowerCase().includes(query) ||
-      (cat.description && cat.description.toLowerCase().includes(query))
-    )
-  })
+  // Построение дерева категорий с уровнями вложенности
+  const rows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const match = (c: Category) =>
+      !q || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q)
 
-  // Подкатегории (для отображения иерархии)
-  const getSubcategories = (parentId: string | null) => {
-    return filteredCategories.filter((cat) => cat.parent_id === parentId)
-  }
+    const result: { category: Category; depth: number }[] = []
+    const walk = (parentId: string | null, depth: number) => {
+      categories
+        .filter((c) => (c.parent_id ?? null) === parentId)
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .forEach((c) => {
+          if (match(c)) result.push({ category: c, depth })
+          walk(c.id, depth + 1)
+        })
+    }
+    walk(null, 0)
+    return result
+  }, [categories, searchQuery])
+
+  // Поиск потомков для запрета циклов в списке родителей
+  const descendantIds = (id: string): string[] =>
+    categories
+      .filter((c) => c.parent_id === id)
+      .flatMap((c) => [c.id, ...descendantIds(c.id)])
+
+  const parentOptions = editingCategory
+    ? categories.filter(
+        (c) =>
+          c.id !== editingCategory.id &&
+          !descendantIds(editingCategory.id).includes(c.id),
+      )
+    : categories
 
   if (loading) {
     return (
@@ -214,8 +228,8 @@ const AdminCategoriesPage = () => {
         </div>
       </div>
 
-      {/* Список категорий */}
-      {filteredCategories.length === 0 ? (
+      {/* Список категорий (дерево) */}
+      {rows.length === 0 ? (
         <div className="text-center py-12 bg-white rounded-xl border border-gray-100">
           <FaFolder className="text-4xl text-gray-300 mx-auto mb-3" />
           <p className="text-gray-400 text-lg">
@@ -230,40 +244,43 @@ const AdminCategoriesPage = () => {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                <th className="text-left p-3 font-medium text-[#1C1C1C] w-12">#</th>
                 <th className="text-left p-3 font-medium text-[#1C1C1C]">Название</th>
                 <th className="text-left p-3 font-medium text-[#1C1C1C]">Slug</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Описание</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C]">Товаров</th>
                 <th className="text-left p-3 font-medium text-[#1C1C1C]">Порядок</th>
                 <th className="text-left p-3 font-medium text-[#1C1C1C]">Дата</th>
                 <th className="text-center p-3 font-medium text-[#1C1C1C]">Действия</th>
               </tr>
             </thead>
             <tbody>
-              {filteredCategories.map((category, index) => {
-                const subcategories = getSubcategories(category.id)
-                const isParent = subcategories.length > 0
+              {rows.map(({ category, depth }) => {
+                const subcategoriesCount = categories.filter(
+                  (c) => c.parent_id === category.id,
+                ).length
 
                 return (
                   <tr
                     key={category.id}
                     className="border-b border-gray-50 hover:bg-gray-50/50 transition"
                   >
-                    <td className="p-3 text-gray-400 text-center">{index + 1}</td>
-                    <td className="p-3">
+                    <td className="p-3" style={{ paddingLeft: `${depth * 20 + 12}px` }}>
                       <div className="flex items-center gap-2">
-                        <FaFolder className={`${isParent ? 'text-[#8A9A86]' : 'text-gray-300'} text-sm`} />
+                        <FaFolder
+                          className={`${
+                            subcategoriesCount > 0 ? 'text-[#8A9A86]' : 'text-gray-300'
+                          } text-sm`}
+                        />
                         <span className="font-medium text-[#1C1C1C]">{category.name}</span>
-                        {isParent && (
+                        {subcategoriesCount > 0 && (
                           <span className="text-xs text-gray-400 ml-1">
-                            ({subcategories.length} подкатегорий)
+                            ({subcategoriesCount} подкатегорий)
                           </span>
                         )}
                       </div>
                     </td>
                     <td className="p-3 text-gray-500 font-mono text-xs">{category.slug}</td>
-                    <td className="p-3 text-gray-500 max-w-[200px] truncate">
-                      {category.description || '—'}
+                    <td className="p-3 text-gray-500">
+                      {category.product_count ?? 0} шт.
                     </td>
                     <td className="p-3 text-gray-500">{category.sort_order}</td>
                     <td className="p-3 text-gray-400 text-xs">
@@ -377,13 +394,11 @@ const AdminCategoriesPage = () => {
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C]"
                 >
                   <option value="">Нет (корневая категория)</option>
-                  {categories
-                    .filter((cat) => cat.id !== editingCategory?.id)
-                    .map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
+                  {parentOptions.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -394,7 +409,9 @@ const AdminCategoriesPage = () => {
                 <input
                   type="number"
                   value={form.sort_order}
-                  onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })}
+                  onChange={(e) =>
+                    setForm({ ...form, sort_order: Number(e.target.value) })
+                  }
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
                   placeholder="0"
                 />

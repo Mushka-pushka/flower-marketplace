@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   FaShoppingCart,
@@ -12,7 +12,8 @@ import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import ProductModal from '../components/ProductModal'
 import { toast } from 'react-hot-toast'
-
+import { assetUrl } from '../api/session' // Убедитесь, что путь правильный
+import { CURRENCY, ASSET_ORIGINS } from '../constants'
 
 const CartPage = () => {
   const navigate = useNavigate()
@@ -21,6 +22,11 @@ const CartPage = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>(items.map(item => item.product_id))
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
   const [authNotification, setAuthNotification] = useState(false)
+
+  // Синхронизация выбранных товаров при изменении корзины (например, удалении)
+  useEffect(() => {
+    setSelectedIds((prev) => prev.filter((id) => items.some((i) => i.product_id === id)))
+  }, [items])
 
   const toggleSelect = (productId: string) => {
     setSelectedIds(prev =>
@@ -39,16 +45,13 @@ const CartPage = () => {
   }
 
   const handleUpdateQuantity = (productId: string, newQuantity: number) => {
-    // Находим товар в корзине
     const cartItem = items.find(item => item.product_id === productId)
     
-    // Проверяем наличие stock
     if (cartItem && cartItem.stock !== undefined && newQuantity > cartItem.stock) {
       toast.error(`Доступно только ${cartItem.stock} шт.`)
       return
     }
     
-    // Проверяем, что количество не меньше 1
     if (newQuantity < 1) {
       toast.error('Количество должно быть не меньше 1')
       return
@@ -76,7 +79,8 @@ const CartPage = () => {
       setTimeout(() => setAuthNotification(false), 3000)
       return
     }
-    navigate('/checkout')
+    // Передаем ID выбранных товаров на страницу оформления
+    navigate('/checkout', { state: { productIds: selectedIds } })
   }
 
   if (items.length === 0) {
@@ -112,7 +116,7 @@ const CartPage = () => {
         <div className="flex items-center gap-4 p-4 bg-gray-50/50 border-b border-gray-100">
           <input
             type="checkbox"
-            checked={selectedIds.length === items.length}
+            checked={selectedIds.length === items.length && items.length > 0}
             onChange={toggleSelectAll}
             className="w-5 h-5 accent-[#8A9A86] rounded"
           />
@@ -145,7 +149,7 @@ const CartPage = () => {
               <div className="w-16 h-16 bg-gray-50 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 overflow-hidden">
                 {item.image ? (
                   <img 
-                    src={`http://localhost:8082${item.image}`} 
+                    src={assetUrl(item.image, ASSET_ORIGINS.products)} 
                     alt={item.name} 
                     className="w-full h-full object-cover"
                   />
@@ -156,7 +160,7 @@ const CartPage = () => {
 
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-[#1C1C1C] truncate text-base">{item.name}</h3>
-                <p className="text-sm text-gray-400">{item.price} BYN</p>
+                <p className="text-sm text-gray-400">{item.price} {CURRENCY}</p>
                 {item.stock !== undefined && item.stock < 5 && item.stock > 0 && (
                   <p className="text-xs text-amber-600">Осталось {item.stock} шт.</p>
                 )}
@@ -184,7 +188,7 @@ const CartPage = () => {
               </div>
 
               <div className="w-24 text-center font-medium text-[#8A9A86]">
-                {item.price * item.quantity} BYN
+                {item.price * item.quantity} {CURRENCY}
               </div>
 
               <button
@@ -205,10 +209,11 @@ const CartPage = () => {
       <div className="mt-6 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 flex flex-wrap justify-between items-center gap-4 border border-gray-100">
         <div>
           <span className="text-[#1C1C1C]">
-            Выбрано товаров: <strong>{selectedIds.length}</strong>
+            {/* Считаем сами товары (selectedItems.length), а не ID */}
+            Выбрано товаров: <strong>{selectedItems.length}</strong>
           </span>
           <span className="text-lg font-semibold ml-6 text-[#1C1C1C]">
-            Итого: <span className="text-[#8A9A86]">{selectedTotal} BYN</span>
+            Итого: <span className="text-[#8A9A86]">{selectedTotal} {CURRENCY}</span>
           </span>
         </div>
         <div className="flex gap-4">

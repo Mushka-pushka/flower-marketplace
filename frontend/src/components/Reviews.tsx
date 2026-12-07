@@ -1,16 +1,21 @@
 import { useState, useEffect } from 'react'
 import { FaStar, FaRegStar, FaUser, FaEdit, FaTrash } from 'react-icons/fa'
-import { getProductReviews, createReview, updateReview, deleteReview } from '../api/catalog.api'
+import { getProductReviews, getMyReviews, createReview, updateReview, deleteReview } from '../api/catalog.api'
 import { canReviewProduct } from '../api/order.api'
 import type { Review } from '../api/catalog.api'
 import { useAuth } from '../context/AuthContext'
+import { assetUrl } from '../api/session' // или '../utils/assets'
+import { ASSET_ORIGINS } from '../constants'
 import { toast } from 'react-hot-toast'
 
 interface ReviewsProps {
   productId: string
+  averageRating?: number
 }
 
-const Reviews = ({ productId }: ReviewsProps) => {
+const PAGE = 20
+
+const Reviews = ({ productId, averageRating }: ReviewsProps) => {
   const { user } = useAuth()
   const [reviews, setReviews] = useState<Review[]>([])
   const [loading, setLoading] = useState(true)
@@ -19,39 +24,43 @@ const Reviews = ({ productId }: ReviewsProps) => {
   const [submitting, setSubmitting] = useState(false)
   const [canReview, setCanReview] = useState(false)
   const [hasUserReviewed, setHasUserReviewed] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
 
   // Состояния для редактирования
   const [editingReview, setEditingReview] = useState<string | null>(null)
   const [editRating, setEditRating] = useState(5)
   const [editComment, setEditComment] = useState('')
 
-  // Проверяем, есть ли у пользователя отзыв на этот товар
-  useEffect(() => {
-    if (user && reviews.length > 0) {
-      const userReview = reviews.find(r => r.user_id === user.id)
-      setHasUserReviewed(!!userReview)
-    }
-  }, [reviews, user])
+  const loadReviews = async (offset = 0) => {
+    const data = await getProductReviews(productId, { limit: PAGE, offset })
+    setReviews((prev) => (offset === 0 ? data : [...prev, ...data]))
+    setHasMore(data.length === PAGE)
+  }
 
+  // Загрузка данных при монтировании или смене товара/пользователя
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [reviewsData, canReviewData] = await Promise.all([
-          getProductReviews(productId),
-          user ? canReviewProduct(productId) : Promise.resolve(false),
-        ])
-        console.log('📥 Reviews loaded:', reviewsData)
-        setReviews(reviewsData || [])
-        setCanReview(canReviewData)
-      } catch (error) {
-        console.error('Ошибка загрузки данных:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
+    let cancelled = false
+    setLoading(true)
 
-    fetchData()
-  }, [productId, user])
+    Promise.all([
+      getProductReviews(productId, { limit: PAGE, offset: 0 }),
+      user ? canReviewProduct(productId) : Promise.resolve(false),
+      user ? getMyReviews() : Promise.resolve([] as Review[]),
+    ])
+      .then(([list, can, mine]) => {
+        if (cancelled) return
+        setReviews(list)
+        setHasMore(list.length === PAGE)
+        setCanReview(can)
+        setHasUserReviewed(mine.some((r) => r.product_id === productId))
+      })
+      .catch(() => {})
+      .finally(() => { 
+        if (!cancelled) setLoading(false) 
+      })
+
+    return () => { cancelled = true }
+  }, [productId, user?.id])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -67,7 +76,7 @@ const Reviews = ({ productId }: ReviewsProps) => {
     }
 
     if (!canReview) {
-      toast.error('Вы можете оставить отзыв только на товары, которые заказывали и получили')
+      toast.error('Вы можете оставить отзыв только на товары, которые заказывали и получали')
       return
     }
 
@@ -79,15 +88,16 @@ const Reviews = ({ productId }: ReviewsProps) => {
         comment,
       })
       toast.success('Спасибо за ваш отзыв!')
-      const data = await getProductReviews(productId)
-      setReviews(data || [])
+      await loadReviews(0)
+      
+      // Обновляем флаг после перезагрузки
+      const mine = await getMyReviews()
+      setHasUserReviewed(mine.some((r) => r.product_id === productId))
+      
       setRating(5)
       setComment('')
-      setHasUserReviewed(true)
-    } catch (error: any) {
-      console.error('Ошибка отправки отзыва:', error)
-      const errorMsg = error.response?.data?.error || 'Не удалось отправить отзыв'
-      toast.error(errorMsg)
+    } catch {
+      // Ошибку покажет глобальный интерсептор
     } finally {
       setSubmitting(false)
     }
@@ -97,13 +107,11 @@ const Reviews = ({ productId }: ReviewsProps) => {
     if (!confirm('Удалить отзыв?')) return
     try {
       await deleteReview(reviewId)
-      const data = await getProductReviews(productId)
-      setReviews(data || [])
+      await loadReviews(0)
       setHasUserReviewed(false)
       toast.success('Отзыв удален')
-    } catch (error) {
-      console.error('Ошибка удаления отзыва:', error)
-      toast.error('Не удалось удалить отзыв')
+    } catch {
+      // Ошибку покажет глобальный интерсептор
     }
   }
 
@@ -125,13 +133,11 @@ const Reviews = ({ productId }: ReviewsProps) => {
         rating: editRating,
         comment: editComment,
       })
-      const data = await getProductReviews(productId)
-      setReviews(data || [])
+      await loadReviews(0)
       setEditingReview(null)
       toast.success('Отзыв обновлен')
-    } catch (error) {
-      console.error('Ошибка обновления отзыва:', error)
-      toast.error('Не удалось обновить отзыв')
+    } catch {
+      // Ошибку покажет глобальный интерсептор
     }
   }
 
@@ -139,9 +145,12 @@ const Reviews = ({ productId }: ReviewsProps) => {
     return <div className="text-gray-400 text-sm">Загрузка отзывов...</div>
   }
 
-  const averageRating = reviews.length > 0
-    ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
-    : 0
+  // Если рейтинг передан из товара, используем его, иначе считаем локально
+  const average = averageRating ?? (
+    reviews.length > 0 
+      ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length 
+      : 0
+  )
 
   return (
     <div className="mt-4">
@@ -149,7 +158,7 @@ const Reviews = ({ productId }: ReviewsProps) => {
         <div className="flex items-center gap-0.5">
           {[1, 2, 3, 4, 5].map((star) => (
             <span key={star} className="text-lg">
-              {star <= Math.round(averageRating) ? (
+              {star <= Math.round(average) ? (
                 <FaStar className="text-[#8A9A86]" />
               ) : (
                 <FaRegStar className="text-gray-300" />
@@ -158,10 +167,10 @@ const Reviews = ({ productId }: ReviewsProps) => {
           ))}
         </div>
         <span className="text-sm font-medium text-[#1C1C1C]">
-          {averageRating.toFixed(1)}
+          {average.toFixed(1)}
         </span>
         <span className="text-sm text-gray-400">
-          ({reviews.length} отзывов)
+          ({reviews.length}{hasMore ? '+' : ''} отзывов)
         </span>
       </div>
 
@@ -208,7 +217,7 @@ const Reviews = ({ productId }: ReviewsProps) => {
         </div>
       )}
 
-      {user && !canReview && (
+      {user && !canReview && !hasUserReviewed && (
         <p className="text-sm text-gray-400 mb-3">
           Вы можете оставить отзыв только после получения заказа с этим товаром
         </p>
@@ -268,7 +277,7 @@ const Reviews = ({ productId }: ReviewsProps) => {
                     <div className="flex items-center gap-2">
                       {review.user_avatar ? (
                         <img 
-                          src={`http://localhost:8081${review.user_avatar}`} 
+                          src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)} 
                           alt={review.user_name || 'Пользователь'} 
                           className="w-6 h-6 rounded-full object-cover border border-gray-200"
                           onError={(e) => {
@@ -338,6 +347,15 @@ const Reviews = ({ productId }: ReviewsProps) => {
           })
         )}
       </div>
+
+      {hasMore && (
+        <button
+          onClick={() => loadReviews(reviews.length)}
+          className="mt-4 w-full py-2 bg-gray-50 text-[#8A9A86] font-medium text-sm rounded-xl hover:bg-gray-100 transition border border-gray-200"
+        >
+          Показать ещё
+        </button>
+      )}
     </div>
   )
 }
