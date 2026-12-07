@@ -15,7 +15,7 @@ const (
 
 // User is the database entity of a platform user.
 type User struct {
-	ID           uuid.UUID  `json:"id" db:"id"`
+	ID           uuid.UUID  `json:"id" db:"id" format:"uuid"`
 	Email        string     `json:"email" db:"email"`
 	Phone        string     `json:"phone,omitempty" db:"phone"`
 	PasswordHash string     `json:"-" db:"password_hash"`
@@ -24,9 +24,9 @@ type User struct {
 	Role         string     `json:"role" db:"role"`
 	IsActive     bool       `json:"is_active" db:"is_active"`
 	AvatarURL    *string    `json:"avatar_url,omitempty" db:"avatar_url"`
-	ShopID       *uuid.UUID `json:"shop_id,omitempty" db:"shop_id"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
+	ShopID       *uuid.UUID `json:"shop_id,omitempty" db:"shop_id" format:"uuid"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at" format:"date-time"`
+	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at" format:"date-time"`
 }
 
 // ToResponse converts the entity to a public representation without sensitive fields.
