@@ -9,8 +9,6 @@
 *.dylib
 *.test
 *.out
-*.mod
-*.sum
 
 # Test coverage
 coverage.out
