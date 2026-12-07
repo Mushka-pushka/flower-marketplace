@@ -45,11 +45,11 @@ func (r *PaymentRepository) Create(ctx context.Context, p *models.Payment) (*mod
 	row := r.db.QueryRow(ctx, `
 		INSERT INTO payments (id, order_id, customer_id, amount, currency, status, payment_method,
 			provider, transaction_id, payment_url, expires_at, completed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11,
-			CASE WHEN $6 = 'completed' THEN NOW() END)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9::text, ''), NULLIF($10::text, ''), $11,
+			CASE WHEN $12::boolean THEN NOW() END)
 		RETURNING `+paymentColumns,
 		p.ID, p.OrderID, p.CustomerID, p.Amount, p.Currency, p.Status, p.PaymentMethod,
-		p.Provider, p.TransactionID, p.PaymentURL, p.ExpiresAt)
+		p.Provider, p.TransactionID, p.PaymentURL, p.ExpiresAt, p.Status == models.StatusCompleted)
 
 	created, err := scanPayment(row)
 	if err != nil {

@@ -154,6 +154,17 @@ func (s *PaymentService) Pay(ctx context.Context, actor Actor, paymentID uuid.UU
 		return nil, conflict("the payment has expired, start a new one")
 	}
 
+	order, err := s.loadOrder(ctx, payment.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	if order.CurrentStatus != orderStatusPending {
+		if _, err := s.payments.CancelPendingByOrder(ctx, payment.OrderID); err != nil {
+			return nil, err
+		}
+		return nil, conflict(fmt.Sprintf("an order in status %q cannot be paid", order.CurrentStatus))
+	}
+
 	card := provider.Card{Number: req.CardNumber, ExpMonth: req.ExpMonth, ExpYear: req.ExpYear, CVC: req.CVC}
 	if err := provider.ValidateCard(card, s.now()); err != nil {
 		var cardErr *provider.CardError
@@ -222,16 +233,28 @@ func (s *PaymentService) GetPaymentByOrder(ctx context.Context, actor Actor, ord
 }
 
 // HandleOrderCreated opens a pending card payment for a new order, so the checkout can start at once.
+// The event only identifies the order: its state and amount come from the order service, so a stale
+// or reordered event cannot open a payment for a cancelled order.
 func (s *PaymentService) HandleOrderCreated(ctx context.Context, e OrderCreatedEvent) error {
-	orderID, orderErr := uuid.Parse(e.OrderID)
-	customerID, customerErr := uuid.Parse(e.CustomerID)
-	if orderErr != nil || customerErr != nil || e.Total <= 0 {
+	orderID, err := uuid.Parse(e.OrderID)
+	if err != nil {
 		return invalid("malformed order.created event")
 	}
-	if e.Status != "" && e.Status != orderStatusPending {
+
+	order, err := s.orders.GetOrder(ctx, orderID)
+	switch {
+	case errors.Is(err, client.ErrOrderNotFound):
+		return nil
+	case errors.Is(err, client.ErrOrderServiceUnavailable):
+		return unavailable("the order service is unavailable")
+	case err != nil:
+		return err
+	}
+	if order.CurrentStatus != orderStatusPending {
 		return nil
 	}
-	_, err := s.payments.Create(ctx, s.newPayment(orderID, customerID, e.Total, models.MethodCard))
+
+	_, err = s.payments.Create(ctx, s.newPayment(order.ID, order.CustomerID, order.TotalAmount, models.MethodCard))
 	if errors.Is(err, repository.ErrActivePaymentExists) {
 		return nil
 	}
