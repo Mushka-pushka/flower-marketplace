@@ -17,7 +17,6 @@ declare module 'axios' {
 
 const client = axios.create({
   baseURL: API_BASE_URL,
-  headers: { 'Content-Type': 'application/json' },
 })
 
 const AUTH_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
