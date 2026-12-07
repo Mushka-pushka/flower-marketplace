@@ -1,10 +1,6 @@
 // @title           Flower Marketplace Auth Service API
 // @version         1.0
 // @description     Сервис аутентификации и управления пользователями
-// @termsOfService  http://swagger.io/terms/
-
-// @contact.name   API Support
-// @contact.email  support@flowermarketplace.com
 
 // @host      localhost:8081
 // @BasePath  /api/v1

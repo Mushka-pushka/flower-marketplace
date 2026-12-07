@@ -59,6 +59,7 @@ func (h *AdminHandler) GetSellers(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse "Магазин не найден"
 // @Failure      500 {object} ErrorResponse
@@ -96,6 +97,7 @@ func (h *AdminHandler) VerifySeller(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse "Пользователь не найден"
 // @Failure      500 {object} ErrorResponse
@@ -130,6 +132,7 @@ func (h *AdminHandler) UpdateUserStatus(w http.ResponseWriter, r *http.Request) 
 // GetUsersList godoc
 // @Summary      Получение списка пользователей
 // @Description  Возвращает список пользователей с фильтрацией по роли и статусу. Доступно администратору
+// @Deprecated
 // @Tags         admin
 // @Produce      json
 // @Security     Bearer
@@ -281,6 +284,7 @@ func (h *AdminHandler) GetShopInfo(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} UpdateShopNameResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse "У продавца нет магазина"
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/shop [put]
@@ -317,7 +321,7 @@ func (h *AdminHandler) UpdateShopName(w http.ResponseWriter, r *http.Request) {
 // @Security     Bearer
 // @Success      200 {object} MessageResponse
 // @Failure      401 {object} ErrorResponse
-// @Failure      404 {object} ErrorResponse "У продавца нет магазина"
+// @Failure      403 {object} ErrorResponse "У продавца нет магазина"
 // @Failure      500 {object} ErrorResponse
 // @Router       /admin/shop/request-verification [post]
 func (h *AdminHandler) RequestShopVerification(w http.ResponseWriter, r *http.Request) {
@@ -327,6 +331,10 @@ func (h *AdminHandler) RequestShopVerification(w http.ResponseWriter, r *http.Re
 	}
 
 	if err := h.adminService.RequestShopVerification(r.Context(), userID); err != nil {
+		if errors.Is(err, service.ErrShopNotFound) {
+			respondError(w, http.StatusForbidden, "seller has no shop")
+			return
+		}
 		respondServiceError(w, r, err)
 		return
 	}

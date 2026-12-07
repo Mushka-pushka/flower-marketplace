@@ -19,7 +19,7 @@ type SellerWithUser struct {
 	FirstName  string    `json:"first_name"`
 	LastName   string    `json:"last_name"`
 	IsActive   bool      `json:"is_active"`
-	CreatedAt  time.Time `json:"created_at"`
+	CreatedAt  time.Time `json:"created_at" format:"date-time"`
 }
 
 // VerifySellerRequest is the payload for approving or rejecting a shop.
@@ -53,8 +53,8 @@ type UserDetails struct {
 	LastName  string    `json:"last_name"`
 	Role      string    `json:"role" enums:"customer,seller,admin"`
 	IsActive  bool      `json:"is_active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time `json:"created_at" format:"date-time"`
+	UpdatedAt time.Time `json:"updated_at" format:"date-time"`
 	Shop      *ShopInfo `json:"shop,omitempty"`
 }
 

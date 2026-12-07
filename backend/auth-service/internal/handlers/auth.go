@@ -29,6 +29,7 @@ func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 // @Param        request body models.RegisterRequest true "Данные для регистрации"
 // @Success      201 {object} models.UserResponse
 // @Failure      400 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse "Email уже зарегистрирован"
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/register [post]
@@ -57,6 +58,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} models.LoginResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse "Неверный email или пароль"
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/login [post]
@@ -92,6 +94,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} RefreshResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/refresh [post]
@@ -164,6 +167,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} models.UserResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/profile [put]
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +201,7 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 // @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/password [put]
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {

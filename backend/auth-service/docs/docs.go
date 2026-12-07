@@ -9,11 +9,7 @@ const docTemplate = `{
     "info": {
         "description": "{{escape .Description}}",
         "title": "{{.Title}}",
-        "termsOfService": "http://swagger.io/terms/",
-        "contact": {
-            "name": "API Support",
-            "email": "support@flowermarketplace.com"
-        },
+        "contact": {},
         "version": "{{.Version}}"
     },
     "host": "{{.Host}}",
@@ -139,6 +135,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -243,6 +245,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -280,7 +288,7 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
-                    "404": {
+                    "403": {
                         "description": "У продавца нет магазина",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
@@ -408,6 +416,7 @@ const docTemplate = `{
                     "admin"
                 ],
                 "summary": "Получение списка пользователей",
+                "deprecated": true,
                 "parameters": [
                     {
                         "enum": [
@@ -691,6 +700,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -810,6 +825,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -898,6 +919,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -951,6 +978,12 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1013,6 +1046,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1061,6 +1100,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Email уже зарегистрирован",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -1128,6 +1173,9 @@ const docTemplate = `{
         },
         "handlers.MessageResponse": {
             "type": "object",
+            "required": [
+                "message"
+            ],
             "properties": {
                 "message": {
                     "type": "string"
@@ -1147,6 +1195,11 @@ const docTemplate = `{
         },
         "handlers.RefreshResponse": {
             "type": "object",
+            "required": [
+                "access_token",
+                "refresh_token",
+                "token_type"
+            ],
             "properties": {
                 "access_token": {
                     "type": "string"
@@ -1175,6 +1228,10 @@ const docTemplate = `{
         },
         "handlers.UpdateShopNameResponse": {
             "type": "object",
+            "required": [
+                "shop_id",
+                "shop_name"
+            ],
             "properties": {
                 "shop_id": {
                     "type": "string",
@@ -1187,6 +1244,10 @@ const docTemplate = `{
         },
         "handlers.ValidateResponse": {
             "type": "object",
+            "required": [
+                "role",
+                "user_id"
+            ],
             "properties": {
                 "role": {
                     "type": "string",
@@ -1298,6 +1359,13 @@ const docTemplate = `{
         },
         "models.LoginResponse": {
             "type": "object",
+            "required": [
+                "access_token",
+                "expires_in",
+                "refresh_token",
+                "token_type",
+                "user"
+            ],
             "properties": {
                 "access_token": {
                     "type": "string"
@@ -1361,7 +1429,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "email": {
                     "type": "string"
@@ -1492,7 +1561,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "email": {
                     "type": "string"
@@ -1525,19 +1595,31 @@ const docTemplate = `{
                     "$ref": "#/definitions/models.ShopInfo"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 }
             }
         },
         "models.UserResponse": {
             "type": "object",
+            "required": [
+                "created_at",
+                "email",
+                "first_name",
+                "id",
+                "is_active",
+                "last_name",
+                "role"
+            ],
             "properties": {
                 "avatar_url": {
+                    "description": "Полный путь: /uploads/avatars/\u003cuuid\u003e-\u003ctimestamp\u003e.\u003cext\u003e, вне /api/v1",
                     "type": "string",
-                    "example": "/uploads/avatars/photo.png"
+                    "example": "/uploads/avatars/6f1c1a52-0f3a-4d54-9a49-0d9f6a0c8e11-1700000000.jpg"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "email": {
                     "type": "string"

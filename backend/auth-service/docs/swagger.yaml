@@ -13,6 +13,8 @@ definitions:
     properties:
       message:
         type: string
+    required:
+    - message
     type: object
   handlers.RefreshRequest:
     properties:
@@ -30,6 +32,10 @@ definitions:
       token_type:
         example: Bearer
         type: string
+    required:
+    - access_token
+    - refresh_token
+    - token_type
     type: object
   handlers.UpdateShopNameRequest:
     properties:
@@ -47,6 +53,9 @@ definitions:
         type: string
       shop_name:
         type: string
+    required:
+    - shop_id
+    - shop_name
     type: object
   handlers.ValidateResponse:
     properties:
@@ -59,6 +68,9 @@ definitions:
       user_id:
         format: uuid
         type: string
+    required:
+    - role
+    - user_id
     type: object
   models.AdminStats:
     properties:
@@ -138,6 +150,12 @@ definitions:
         type: string
       user:
         $ref: '#/definitions/models.UserResponse'
+    required:
+    - access_token
+    - expires_in
+    - refresh_token
+    - token_type
+    - user
     type: object
   models.RegisterRequest:
     properties:
@@ -171,6 +189,7 @@ definitions:
   models.SellerWithUser:
     properties:
       created_at:
+        format: date-time
         type: string
       email:
         type: string
@@ -259,6 +278,7 @@ definitions:
   models.UserDetails:
     properties:
       created_at:
+        format: date-time
         type: string
       email:
         type: string
@@ -282,14 +302,18 @@ definitions:
       shop:
         $ref: '#/definitions/models.ShopInfo'
       updated_at:
+        format: date-time
         type: string
     type: object
   models.UserResponse:
     properties:
       avatar_url:
-        example: /uploads/avatars/photo.png
+        description: 'Полный путь: /uploads/avatars/<uuid>-<timestamp>.<ext>, вне
+          /api/v1'
+        example: /uploads/avatars/6f1c1a52-0f3a-4d54-9a49-0d9f6a0c8e11-1700000000.jpg
         type: string
       created_at:
+        format: date-time
         type: string
       email:
         type: string
@@ -313,6 +337,14 @@ definitions:
       shop_id:
         format: uuid
         type: string
+    required:
+    - created_at
+    - email
+    - first_name
+    - id
+    - is_active
+    - last_name
+    - role
     type: object
   models.UsersListResponse:
     properties:
@@ -342,11 +374,8 @@ definitions:
     type: object
 host: localhost:8081
 info:
-  contact:
-    email: support@flowermarketplace.com
-    name: API Support
+  contact: {}
   description: Сервис аутентификации и управления пользователями
-  termsOfService: http://swagger.io/terms/
   title: Flower Marketplace Auth Service API
   version: "1.0"
 paths:
@@ -424,6 +453,10 @@ paths:
           description: Магазин не найден
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -490,6 +523,10 @@ paths:
           description: У продавца нет магазина
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -514,7 +551,7 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
-        "404":
+        "403":
           description: У продавца нет магазина
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
@@ -593,6 +630,7 @@ paths:
       - admin
   /admin/users:
     get:
+      deprecated: true
       description: Возвращает список пользователей с фильтрацией по роли и статусу.
         Доступно администратору
       parameters:
@@ -785,6 +823,10 @@ paths:
           description: Пользователь не найден
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -865,6 +907,10 @@ paths:
           description: Аккаунт заблокирован
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -918,6 +964,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -952,6 +1002,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "500":
@@ -995,6 +1049,10 @@ paths:
           description: Аккаунт заблокирован
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -1028,6 +1086,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "409":
           description: Email уже зарегистрирован
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "500":
