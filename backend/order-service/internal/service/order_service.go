@@ -29,6 +29,8 @@ const (
 	// sideEffectTimeout bounds stock restoration, event publishing and notifications that
 	// must complete even if the client has already disconnected.
 	sideEffectTimeout = 15 * time.Second
+	// unpaidCancelBatch limits how many orders are cancelled in one sweep.
+	unpaidCancelBatch = 100
 )
 
 // Actor is the authenticated user performing a request.
@@ -436,6 +438,21 @@ func (s *OrderService) GetOrderSummary(ctx context.Context, id uuid.UUID) (*mode
 		ID: order.ID, CustomerID: order.CustomerID, ShopID: order.ShopID,
 		TotalAmount: order.TotalAmount, CurrentStatus: order.CurrentStatus,
 	}, nil
+}
+
+// CancelUnpaidOrders cancels orders that were not paid within ttl, returns their products to
+// stock and tells the payment service and the customers. It returns the number of cancelled orders.
+func (s *OrderService) CancelUnpaidOrders(ctx context.Context, ttl time.Duration) (int, error) {
+	expired, err := s.orders.CancelUnpaidOrders(ctx, time.Now().Add(-ttl), unpaidCancelBatch)
+	if err != nil {
+		return 0, err
+	}
+	for _, e := range expired {
+		s.releaseStock(ctx, e.ID)
+		s.publishCancelled(ctx, &models.Order{ID: e.ID})
+		s.notifyCustomer(ctx, e.CustomerID, e.ID, models.StatusCancelled, "order_status_changed")
+	}
+	return len(expired), nil
 }
 
 // Amounts are computed in cents to avoid floating point drift and stored with two decimals.

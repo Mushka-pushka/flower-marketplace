@@ -144,7 +144,7 @@ func run() error {
 	}
 
 	var wg sync.WaitGroup
-	workerErr := make(chan error, 2)
+	workerErr := make(chan error, 3)
 	startWorker := func(name string, run func(context.Context) error) {
 		wg.Add(1)
 		go func() {
@@ -156,6 +156,9 @@ func run() error {
 	}
 	startWorker("payment worker", worker.NewPaymentWorker(orderService, paymentCh).Run)
 	startWorker("notification worker", worker.NewNotificationWorker(notificationService, notifyCh).Run)
+	startWorker("unpaid order sweeper", func(ctx context.Context) error {
+		return worker.RunUnpaidOrderSweeper(ctx, orderService, cfg.UnpaidOrderTTL, time.Minute)
+	})
 
 	serverErr := make(chan error, 1)
 	go func() {

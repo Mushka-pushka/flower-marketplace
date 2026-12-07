@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -332,4 +333,62 @@ func scanOrder(row rowScanner) (*models.Order, error) {
 		return nil, err
 	}
 	return &o, nil
+}
+
+// ExpiredOrder identifies an order that was cancelled because it stayed unpaid.
+type ExpiredOrder struct {
+	ID         uuid.UUID
+	CustomerID uuid.UUID
+}
+
+// CancelUnpaidOrders cancels pending orders created before createdBefore, at most limit at a time,
+// and records the change in their history. Rows locked by another instance are skipped.
+// The cutoff is computed by the caller because order times are written by the application.
+func (r *OrderRepository) CancelUnpaidOrders(ctx context.Context, createdBefore time.Time, limit int) ([]ExpiredOrder, error) {
+	var expired []ExpiredOrder
+
+	err := withTx(ctx, r.db, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			WITH unpaid AS (
+				SELECT id FROM orders
+				WHERE current_status = $1 AND created_at < $2
+				ORDER BY created_at
+				LIMIT $3
+				FOR UPDATE SKIP LOCKED
+			)
+			UPDATE orders o SET current_status = $4, updated_at = $5
+			FROM unpaid u WHERE o.id = u.id
+			RETURNING o.id, o.customer_id`,
+			models.StatusPending, createdBefore, limit, models.StatusCancelled, time.Now())
+		if err != nil {
+			return fmt.Errorf("cancel unpaid orders: %w", err)
+		}
+		for rows.Next() {
+			var e ExpiredOrder
+			if err := rows.Scan(&e.ID, &e.CustomerID); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan cancelled order: %w", err)
+			}
+			expired = append(expired, e)
+		}
+		rows.Close() // the result must be consumed before the next statement of the transaction
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("read cancelled orders: %w", err)
+		}
+
+		for _, e := range expired {
+			err := insertStatusHistory(ctx, tx, &models.StatusHistory{
+				ID: uuid.New(), OrderID: e.ID, Status: models.StatusCancelled,
+				ChangedBy: "system", Comment: "Заказ автоматически отменён: не оплачен вовремя",
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return expired, nil
 }

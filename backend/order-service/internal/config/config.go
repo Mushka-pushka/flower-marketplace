@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"time"
 )
 
 const minSecretLength = 32
@@ -34,11 +35,20 @@ type Config struct {
 
 	// PlatformCommission is the platform's share of an order total (0.0 - 1.0).
 	PlatformCommission float64
+
+	// UnpaidOrderTTL is how long an order may wait for payment before it is cancelled.
+	// It should exceed the payment service's PAYMENT_TTL_MINUTES.
+	UnpaidOrderTTL time.Duration
 }
 
 // Load reads the configuration and fails fast on missing or invalid values.
 func Load() (*Config, error) {
 	commission, err := getEnvFloat("PLATFORM_COMMISSION", 0.10)
+	if err != nil {
+		return nil, err
+	}
+
+	ttlMinutes, err := getEnvInt("UNPAID_ORDER_TTL_MINUTES", 35)
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +66,7 @@ func Load() (*Config, error) {
 		InternalAPIToken:   os.Getenv("INTERNAL_API_TOKEN"),
 		CatalogInternalURL: getEnv("CATALOG_INTERNAL_URL", "http://localhost:8082/api/v1/internal"),
 		PlatformCommission: commission,
+		UnpaidOrderTTL:     time.Duration(ttlMinutes) * time.Minute,
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -92,6 +103,9 @@ func (c *Config) validate() error {
 	if c.PlatformCommission < 0 || c.PlatformCommission > 1 {
 		errs = append(errs, errors.New("PLATFORM_COMMISSION must be between 0 and 1"))
 	}
+	if c.UnpaidOrderTTL < time.Minute || c.UnpaidOrderTTL > 24*time.Hour {
+		errs = append(errs, errors.New("UNPAID_ORDER_TTL_MINUTES must be between 1 and 1440"))
+	}
 	if u, err := url.ParseRequestURI(c.CatalogInternalURL); err != nil || u.Host == "" {
 		errs = append(errs, errors.New("CATALOG_INTERNAL_URL must be a valid URL"))
 	}
@@ -115,4 +129,16 @@ func getEnvFloat(key string, fallback float64) (float64, error) {
 		return 0, fmt.Errorf("%s must be a number: %w", key, err)
 	}
 	return f, nil
+}
+
+func getEnvInt(key string, fallback int) (int, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
+	}
+	return n, nil
 }
