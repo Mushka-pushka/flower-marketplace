@@ -35,6 +35,7 @@ type CanReviewResponse struct {
 // @Success      201 {object} models.Order
 // @Failure      400 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      409 {object} ErrorResponse "Товара нет в наличии или он недоступен"
 // @Failure      503 {object} ErrorResponse
 // @Router       /orders [post]
@@ -167,6 +168,7 @@ func (h *OrderHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 // @Param        request body models.UpdateOrderStatusRequest true "Новый статус"
 // @Success      200 {object} MessageResponse
 // @Failure      400 {object} ErrorResponse
+// @Failure      413 {object} ErrorResponse
 // @Failure      401 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse
 // @Failure      404 {object} ErrorResponse

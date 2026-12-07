@@ -44,6 +44,7 @@ definitions:
         example: 500
         type: number
       created_at:
+        format: date-time
         type: string
       current_status:
         enum:
@@ -63,6 +64,7 @@ definitions:
         format: uuid
         type: string
       delivery_date:
+        format: date
         type: string
       delivery_time:
         type: string
@@ -81,6 +83,7 @@ definitions:
         example: 5000
         type: number
       updated_at:
+        format: date-time
         type: string
     type: object
   models.OrderItemRequest:
@@ -97,6 +100,7 @@ definitions:
   models.OrderItemWithName:
     properties:
       created_at:
+        format: date-time
         type: string
       id:
         format: uuid
@@ -123,8 +127,10 @@ definitions:
       comment:
         type: string
       created_at:
+        format: date-time
         type: string
       delivery_date:
+        format: date
         type: string
       delivery_time:
         type: string
@@ -153,6 +159,7 @@ definitions:
       total:
         type: number
       updated_at:
+        format: date-time
         type: string
     type: object
   models.OrderResponse:
@@ -207,6 +214,7 @@ definitions:
         example: 500
         type: number
       created_at:
+        format: date-time
         type: string
       current_status:
         enum:
@@ -232,6 +240,7 @@ definitions:
         format: uuid
         type: string
       delivery_date:
+        format: date
         type: string
       delivery_time:
         type: string
@@ -252,6 +261,7 @@ definitions:
         example: 5000
         type: number
       updated_at:
+        format: date-time
         type: string
     type: object
   models.PopularProduct:
@@ -296,6 +306,7 @@ definitions:
       comment:
         type: string
       created_at:
+        format: date-time
         type: string
       id:
         format: uuid
@@ -439,26 +450,6 @@ paths:
       summary: Заказы по статусам
       tags:
       - analytics
-  /health:
-    get:
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "503":
-          description: Service Unavailable
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Проверка состояния
-      tags:
-      - system
   /internal/orders/{id}:
     get:
       description: Возвращает покупателя, магазин, сумму и статус заказа. Только для
@@ -549,6 +540,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "409":
           description: Товара нет в наличии или он недоступен
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
         "503":
@@ -679,6 +674,10 @@ paths:
             $ref: '#/definitions/handlers.ErrorResponse'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       security:

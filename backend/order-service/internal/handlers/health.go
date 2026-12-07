@@ -18,13 +18,8 @@ func NewHealthHandler(db *pgxpool.Pool) *HealthHandler {
 	return &HealthHandler{db: db}
 }
 
-// Health godoc
-// @Summary      Проверка состояния
-// @Tags         system
-// @Produce      json
-// @Success      200 {object} map[string]string
-// @Failure      503 {object} map[string]string
-// @Router       /health [get]
+// Health reports whether the service and its database are available.
+// It is served at /health (outside /api/v1), so it is not part of the OpenAPI spec.
 func (h *HealthHandler) Health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()

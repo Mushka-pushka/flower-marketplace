@@ -16,12 +16,12 @@ type Order struct {
 	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id" example:"3"`
 	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000"`
 	Commission        float64    `json:"commission" db:"commission" example:"500"`
-	DeliveryDate      *time.Time `json:"delivery_date" db:"delivery_date"`
+	DeliveryDate      *time.Time `json:"delivery_date" db:"delivery_date" format:"date"`
 	DeliveryTime      string     `json:"delivery_time" db:"delivery_time"`
 	Comment           string     `json:"comment" db:"comment"`
 	CurrentStatus     string     `json:"current_status" db:"current_status" enums:"pending,paid,confirmed,preparing,packing,delivery,delivered,cancelled"`
-	CreatedAt         time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at"`
+	CreatedAt         time.Time  `json:"created_at" db:"created_at" format:"date-time"`
+	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at" format:"date-time"`
 }
 
 // OrderItem is a line of an order. Price is the price at the time of purchase.
@@ -33,7 +33,7 @@ type OrderItem struct {
 	Price     float64   `json:"price" db:"price"`
 	Total     float64   `json:"total" db:"total"`
 	Packaging string    `json:"packaging" db:"packaging"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time"`
 }
 
 // CreateOrderRequest is the payload for placing an order.
@@ -64,7 +64,7 @@ type StatusHistory struct {
 	Status    string    `json:"status" db:"status"`
 	ChangedBy string    `json:"changed_by" db:"changed_by"`
 	Comment   string    `json:"comment" db:"comment"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time"`
 }
 
 // OrderResponse is an order with its lines, status history and customer contacts.
@@ -87,7 +87,7 @@ type OrderItemWithName struct {
 	Price       float64   `json:"price" db:"price"`
 	Total       float64   `json:"total" db:"total"`
 	Packaging   string    `json:"packaging" db:"packaging"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at" format:"date-time"`
 }
 
 // OrderItemWithStatus is an order line with product data and the status of its order.
@@ -102,11 +102,11 @@ type OrderItemWithStatus struct {
 	OrderStatus  string     `json:"order_status" db:"order_status"`
 	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid"`
 	ShopName     string     `json:"shop_name,omitempty" db:"shop_name"`
-	DeliveryDate *time.Time `json:"delivery_date" db:"delivery_date"`
+	DeliveryDate *time.Time `json:"delivery_date" db:"delivery_date" format:"date"`
 	DeliveryTime string     `json:"delivery_time" db:"delivery_time"`
 	Comment      string     `json:"comment" db:"comment"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at" format:"date-time"`
+	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at" format:"date-time"`
 }
 
 // OrderWithCustomer is an order with the customer's contacts and ordered product names.

@@ -190,37 +190,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/health": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "system"
-                ],
-                "summary": "Проверка состояния",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/internal/orders/{id}": {
             "get": {
                 "description": "Возвращает покупателя, магазин, сумму и статус заказа. Только для сервисов (X-Internal-Token).",
@@ -358,6 +327,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Товара нет в наличии или он недоступен",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
@@ -677,6 +652,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/handlers.ErrorResponse"
                         }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -747,7 +728,8 @@ const docTemplate = `{
                     "example": 500
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "current_status": {
                     "type": "string",
@@ -771,7 +753,8 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "delivery_date": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date"
                 },
                 "delivery_time": {
                     "type": "string"
@@ -796,7 +779,8 @@ const docTemplate = `{
                     "example": 5000
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 }
             }
         },
@@ -819,7 +803,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "id": {
                     "type": "string",
@@ -857,10 +842,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "delivery_date": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date"
                 },
                 "delivery_time": {
                     "type": "string"
@@ -900,7 +887,8 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 }
             }
         },
@@ -980,7 +968,8 @@ const docTemplate = `{
                     "example": 500
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "current_status": {
                     "type": "string",
@@ -1013,7 +1002,8 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "delivery_date": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date"
                 },
                 "delivery_time": {
                     "type": "string"
@@ -1041,7 +1031,8 @@ const docTemplate = `{
                     "example": 5000
                 },
                 "updated_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 }
             }
         },
@@ -1109,7 +1100,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "id": {
                     "type": "string",
