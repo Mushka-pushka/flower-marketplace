@@ -122,6 +122,7 @@ func run() error {
 	mux.HandleFunc("GET /api/v1/orders/items", authenticated(orderHandler.ListMyOrderItems))
 	mux.HandleFunc("GET /api/v1/orders/can-review", authenticated(orderHandler.CanReview))
 	mux.HandleFunc("GET /api/v1/orders/shop", seller(orderHandler.ListShopOrders))
+	mux.HandleFunc("GET /api/v1/orders/{id}", authenticated(orderHandler.GetOrder))
 	mux.HandleFunc("GET /api/v1/internal/orders/{id}", auth.InternalOnly(orderHandler.InternalGetOrder))
 	mux.HandleFunc("POST /api/v1/orders/{id}/cancel", authenticated(orderHandler.CancelOrder))
 	mux.HandleFunc("PUT /api/v1/orders/{id}/status", seller(orderHandler.UpdateOrderStatus))
