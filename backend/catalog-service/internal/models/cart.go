@@ -20,9 +20,9 @@ type CartItem struct {
 type CartItemWithProduct struct {
 	CartItem
 	ProductName  string  `json:"product_name" binding:"required"`
-	ProductPrice float64 `json:"product_price" binding:"required"`
+	ProductPrice float64 `json:"product_price" binding:"required"` // Цена в рублях
 	ProductImage string  `json:"product_image,omitempty"`
-	TotalPrice   float64 `json:"total_price" binding:"required"`
+	TotalPrice   float64 `json:"total_price" binding:"required"` // Стоимость в рублях (quantity * price)
 }
 
 // AddToCartRequest is the payload for adding a product to the cart.

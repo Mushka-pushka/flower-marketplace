@@ -2223,12 +2223,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "product_price": {
+                    "description": "Цена в рублях",
                     "type": "number"
                 },
                 "quantity": {
                     "type": "integer"
                 },
                 "total_price": {
+                    "description": "Стоимость в рублях (quantity * price)",
                     "type": "number"
                 },
                 "updated_at": {

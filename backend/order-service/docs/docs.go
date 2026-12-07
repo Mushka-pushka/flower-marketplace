@@ -719,11 +719,24 @@ const docTemplate = `{
         },
         "models.Order": {
             "type": "object",
+            "required": [
+                "commission",
+                "created_at",
+                "current_status",
+                "customer_id",
+                "delivery_address_id",
+                "id",
+                "payment_type_id",
+                "shop_id",
+                "total_amount",
+                "updated_at"
+            ],
             "properties": {
                 "comment": {
                     "type": "string"
                 },
                 "commission": {
+                    "description": "Комиссия платформы в рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -775,6 +788,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_amount": {
+                    "description": "Сумма заказа в рублях",
                     "type": "number",
                     "example": 5000
                 },
@@ -801,6 +815,16 @@ const docTemplate = `{
         },
         "models.OrderItemWithName": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "order_id",
+                "price",
+                "product_id",
+                "product_name",
+                "quantity",
+                "total"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string",
@@ -818,6 +842,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "price": {
+                    "description": "Цена за единицу в рублях",
                     "type": "number"
                 },
                 "product_id": {
@@ -831,12 +856,26 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total": {
+                    "description": "Стоимость позиции в рублях",
                     "type": "number"
                 }
             }
         },
         "models.OrderItemWithStatus": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "order_id",
+                "order_status",
+                "product_id",
+                "product_name",
+                "product_price",
+                "quantity",
+                "shop_id",
+                "total",
+                "updated_at"
+            ],
             "properties": {
                 "comment": {
                     "type": "string"
@@ -871,6 +910,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "product_price": {
+                    "description": "Цена в рублях",
                     "type": "number"
                 },
                 "quantity": {
@@ -884,6 +924,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total": {
+                    "description": "Стоимость в рублях",
                     "type": "number"
                 },
                 "updated_at": {
@@ -894,6 +935,10 @@ const docTemplate = `{
         },
         "models.OrderResponse": {
             "type": "object",
+            "required": [
+                "items",
+                "order"
+            ],
             "properties": {
                 "customer_email": {
                     "type": "string"
@@ -934,6 +979,13 @@ const docTemplate = `{
         },
         "models.OrderSummary": {
             "type": "object",
+            "required": [
+                "current_status",
+                "customer_id",
+                "id",
+                "shop_id",
+                "total_amount"
+            ],
             "properties": {
                 "current_status": {
                     "type": "string",
@@ -952,6 +1004,7 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "total_amount": {
+                    "description": "Сумма в рублях",
                     "type": "number",
                     "example": 5000
                 }
@@ -959,11 +1012,24 @@ const docTemplate = `{
         },
         "models.OrderWithCustomer": {
             "type": "object",
+            "required": [
+                "commission",
+                "created_at",
+                "current_status",
+                "customer_id",
+                "delivery_address_id",
+                "id",
+                "payment_type_id",
+                "shop_id",
+                "total_amount",
+                "updated_at"
+            ],
             "properties": {
                 "comment": {
                     "type": "string"
                 },
                 "commission": {
+                    "description": "Комиссия платформы в рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -1027,6 +1093,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_amount": {
+                    "description": "Сумма заказа в рублях",
                     "type": "number",
                     "example": 5000
                 },
@@ -1092,6 +1159,13 @@ const docTemplate = `{
         },
         "models.StatusHistory": {
             "type": "object",
+            "required": [
+                "changed_by",
+                "created_at",
+                "id",
+                "order_id",
+                "status"
+            ],
             "properties": {
                 "changed_by": {
                     "type": "string"

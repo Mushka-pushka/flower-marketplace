@@ -41,6 +41,7 @@ definitions:
       comment:
         type: string
       commission:
+        description: Комиссия платформы в рублях
         example: 500
         type: number
       created_at:
@@ -80,11 +81,23 @@ definitions:
       shop_name:
         type: string
       total_amount:
+        description: Сумма заказа в рублях
         example: 5000
         type: number
       updated_at:
         format: date-time
         type: string
+    required:
+    - commission
+    - created_at
+    - current_status
+    - customer_id
+    - delivery_address_id
+    - id
+    - payment_type_id
+    - shop_id
+    - total_amount
+    - updated_at
     type: object
   models.OrderItemRequest:
     properties:
@@ -111,6 +124,7 @@ definitions:
       packaging:
         type: string
       price:
+        description: Цена за единицу в рублях
         type: number
       product_id:
         format: uuid
@@ -120,7 +134,17 @@ definitions:
       quantity:
         type: integer
       total:
+        description: Стоимость позиции в рублях
         type: number
+    required:
+    - created_at
+    - id
+    - order_id
+    - price
+    - product_id
+    - product_name
+    - quantity
+    - total
     type: object
   models.OrderItemWithStatus:
     properties:
@@ -148,6 +172,7 @@ definitions:
       product_name:
         type: string
       product_price:
+        description: Цена в рублях
         type: number
       quantity:
         type: integer
@@ -157,10 +182,23 @@ definitions:
       shop_name:
         type: string
       total:
+        description: Стоимость в рублях
         type: number
       updated_at:
         format: date-time
         type: string
+    required:
+    - created_at
+    - id
+    - order_id
+    - order_status
+    - product_id
+    - product_name
+    - product_price
+    - quantity
+    - shop_id
+    - total
+    - updated_at
     type: object
   models.OrderResponse:
     properties:
@@ -180,6 +218,9 @@ definitions:
         items:
           $ref: '#/definitions/models.StatusHistory'
         type: array
+    required:
+    - items
+    - order
     type: object
   models.OrderStatsByStatus:
     properties:
@@ -203,14 +244,22 @@ definitions:
         format: uuid
         type: string
       total_amount:
+        description: Сумма в рублях
         example: 5000
         type: number
+    required:
+    - current_status
+    - customer_id
+    - id
+    - shop_id
+    - total_amount
     type: object
   models.OrderWithCustomer:
     properties:
       comment:
         type: string
       commission:
+        description: Комиссия платформы в рублях
         example: 500
         type: number
       created_at:
@@ -258,11 +307,23 @@ definitions:
       shop_name:
         type: string
       total_amount:
+        description: Сумма заказа в рублях
         example: 5000
         type: number
       updated_at:
         format: date-time
         type: string
+    required:
+    - commission
+    - created_at
+    - current_status
+    - customer_id
+    - delivery_address_id
+    - id
+    - payment_type_id
+    - shop_id
+    - total_amount
+    - updated_at
     type: object
   models.PopularProduct:
     properties:
@@ -316,6 +377,12 @@ definitions:
         type: string
       status:
         type: string
+    required:
+    - changed_by
+    - created_at
+    - id
+    - order_id
+    - status
     type: object
   models.UpdateOrderStatusRequest:
     properties:

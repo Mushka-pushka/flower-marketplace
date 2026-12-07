@@ -8,32 +8,32 @@ import (
 
 // Order is a customer order placed in a single shop.
 type Order struct {
-	ID                uuid.UUID  `json:"id" db:"id" format:"uuid"`
-	CustomerID        uuid.UUID  `json:"customer_id" db:"customer_id" format:"uuid"`
-	ShopID            uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid"`
+	ID                uuid.UUID  `json:"id" db:"id" format:"uuid" binding:"required"`
+	CustomerID        uuid.UUID  `json:"customer_id" db:"customer_id" format:"uuid" binding:"required"`
+	ShopID            uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid" binding:"required"`
 	ShopName          string     `json:"shop_name,omitempty" db:"shop_name"`
-	DeliveryAddressID uuid.UUID  `json:"delivery_address_id" db:"delivery_address_id" format:"uuid"`
-	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id" example:"3"`
-	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000"`
-	Commission        float64    `json:"commission" db:"commission" example:"500"`
+	DeliveryAddressID uuid.UUID  `json:"delivery_address_id" db:"delivery_address_id" format:"uuid" binding:"required"`
+	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id" example:"3" binding:"required"`
+	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000" binding:"required"` // Сумма заказа в рублях
+	Commission        float64    `json:"commission" db:"commission" example:"500" binding:"required"`      // Комиссия платформы в рублях
 	DeliveryDate      *time.Time `json:"delivery_date" db:"delivery_date" format:"date"`
 	DeliveryTime      string     `json:"delivery_time" db:"delivery_time"`
 	Comment           string     `json:"comment" db:"comment"`
-	CurrentStatus     string     `json:"current_status" db:"current_status" enums:"pending,paid,confirmed,preparing,packing,delivery,delivered,cancelled"`
-	CreatedAt         time.Time  `json:"created_at" db:"created_at" format:"date-time"`
-	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at" format:"date-time"`
+	CurrentStatus     string     `json:"current_status" db:"current_status" enums:"pending,paid,confirmed,preparing,packing,delivery,delivered,cancelled" binding:"required"`
+	CreatedAt         time.Time  `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt         time.Time  `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // OrderItem is a line of an order. Price is the price at the time of purchase.
 type OrderItem struct {
-	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
-	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
-	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
-	Quantity  int       `json:"quantity" db:"quantity"`
-	Price     float64   `json:"price" db:"price"`
-	Total     float64   `json:"total" db:"total"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
+	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
+	Quantity  int       `json:"quantity" db:"quantity" binding:"required"`
+	Price     float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в рублях
+	Total     float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в рублях
 	Packaging string    `json:"packaging" db:"packaging"`
-	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
 
 // CreateOrderRequest is the payload for placing an order.
@@ -59,18 +59,18 @@ type UpdateOrderStatusRequest struct {
 
 // StatusHistory is a record of an order status change.
 type StatusHistory struct {
-	ID        uuid.UUID `json:"id" db:"id" format:"uuid"`
-	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
-	Status    string    `json:"status" db:"status"`
-	ChangedBy string    `json:"changed_by" db:"changed_by"`
+	ID        uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
+	Status    string    `json:"status" db:"status" binding:"required"`
+	ChangedBy string    `json:"changed_by" db:"changed_by" binding:"required"`
 	Comment   string    `json:"comment" db:"comment"`
-	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
 
 // OrderResponse is an order with its lines, status history and customer contacts.
 type OrderResponse struct {
-	Order             Order               `json:"order"`
-	Items             []OrderItemWithName `json:"items"`
+	Order             Order               `json:"order" binding:"required"`
+	Items             []OrderItemWithName `json:"items" binding:"required"`
 	Statuses          []StatusHistory     `json:"statuses,omitempty"`
 	CustomerFirstName string              `json:"customer_first_name,omitempty"`
 	CustomerLastName  string              `json:"customer_last_name,omitempty"`
@@ -79,34 +79,34 @@ type OrderResponse struct {
 
 // OrderItemWithName is an order line with the product name.
 type OrderItemWithName struct {
-	ID          uuid.UUID `json:"id" db:"id" format:"uuid"`
-	OrderID     uuid.UUID `json:"order_id" db:"order_id" format:"uuid"`
-	ProductID   uuid.UUID `json:"product_id" db:"product_id" format:"uuid"`
-	ProductName string    `json:"product_name" db:"product_name"`
-	Quantity    int       `json:"quantity" db:"quantity"`
-	Price       float64   `json:"price" db:"price"`
-	Total       float64   `json:"total" db:"total"`
+	ID          uuid.UUID `json:"id" db:"id" format:"uuid" binding:"required"`
+	OrderID     uuid.UUID `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
+	ProductID   uuid.UUID `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
+	ProductName string    `json:"product_name" db:"product_name" binding:"required"`
+	Quantity    int       `json:"quantity" db:"quantity" binding:"required"`
+	Price       float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в рублях
+	Total       float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в рублях
 	Packaging   string    `json:"packaging" db:"packaging"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at" format:"date-time"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
 
 // OrderItemWithStatus is an order line with product data and the status of its order.
 type OrderItemWithStatus struct {
-	ID           uuid.UUID  `json:"id" db:"id" format:"uuid"`
-	OrderID      uuid.UUID  `json:"order_id" db:"order_id" format:"uuid"`
-	ProductID    uuid.UUID  `json:"product_id" db:"product_id" format:"uuid"`
-	ProductName  string     `json:"product_name" db:"product_name"`
-	ProductPrice float64    `json:"product_price" db:"product_price"`
-	Quantity     int        `json:"quantity" db:"quantity"`
-	Total        float64    `json:"total" db:"total"`
-	OrderStatus  string     `json:"order_status" db:"order_status"`
-	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid"`
+	ID           uuid.UUID  `json:"id" db:"id" format:"uuid" binding:"required"`
+	OrderID      uuid.UUID  `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
+	ProductID    uuid.UUID  `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
+	ProductName  string     `json:"product_name" db:"product_name" binding:"required"`
+	ProductPrice float64    `json:"product_price" db:"product_price" binding:"required"` // Цена в рублях
+	Quantity     int        `json:"quantity" db:"quantity" binding:"required"`
+	Total        float64    `json:"total" db:"total" binding:"required"` // Стоимость в рублях
+	OrderStatus  string     `json:"order_status" db:"order_status" binding:"required"`
+	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid" binding:"required"`
 	ShopName     string     `json:"shop_name,omitempty" db:"shop_name"`
 	DeliveryDate *time.Time `json:"delivery_date" db:"delivery_date" format:"date"`
 	DeliveryTime string     `json:"delivery_time" db:"delivery_time"`
 	Comment      string     `json:"comment" db:"comment"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at" format:"date-time"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at" format:"date-time"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
+	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at" format:"date-time" binding:"required"`
 }
 
 // OrderWithCustomer is an order with the customer's contacts and ordered product names.
@@ -120,9 +120,9 @@ type OrderWithCustomer struct {
 
 // OrderSummary is the order data other services need; it is served by the internal API.
 type OrderSummary struct {
-	ID            uuid.UUID `json:"id" format:"uuid"`
-	CustomerID    uuid.UUID `json:"customer_id" format:"uuid"`
-	ShopID        uuid.UUID `json:"shop_id" format:"uuid"`
-	TotalAmount   float64   `json:"total_amount" example:"5000"`
-	CurrentStatus string    `json:"current_status" example:"pending"`
+	ID            uuid.UUID `json:"id" format:"uuid" binding:"required"`
+	CustomerID    uuid.UUID `json:"customer_id" format:"uuid" binding:"required"`
+	ShopID        uuid.UUID `json:"shop_id" format:"uuid" binding:"required"`
+	TotalAmount   float64   `json:"total_amount" example:"5000" binding:"required"` // Сумма в рублях
+	CurrentStatus string    `json:"current_status" example:"pending" binding:"required"`
 }
