@@ -165,12 +165,14 @@ func (s *OrderService) buildOrder(orderID, customerID uuid.UUID, req *models.Cre
 }
 
 // GetOrder returns an order with lines, history and customer contacts if the actor may see it.
+// A seller gets the phone and the delivery address only for paid orders.
 func (s *OrderService) GetOrder(ctx context.Context, actor Actor, id uuid.UUID) (*models.OrderResponse, error) {
 	order, err := s.getOrder(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.actingRole(ctx, actor, order); err != nil {
+	role, err := s.actingRole(ctx, actor, order)
+	if err != nil {
 		return nil, err
 	}
 
@@ -184,14 +186,35 @@ func (s *OrderService) GetOrder(ctx context.Context, actor Actor, id uuid.UUID) 
 	}
 
 	resp := &models.OrderResponse{Order: *order, Items: items, Statuses: statuses}
-	if customer, err := s.orders.GetCustomer(ctx, order.CustomerID); err == nil {
+	customer, err := s.orders.GetCustomer(ctx, order.CustomerID)
+	if err != nil {
+		slog.WarnContext(ctx, "load order customer", "order_id", id, "error", err)
+	} else {
 		resp.CustomerFirstName = customer.FirstName
 		resp.CustomerLastName = customer.LastName
 		resp.CustomerEmail = customer.Email
-	} else {
-		slog.WarnContext(ctx, "load order customer", "order_id", id, "error", err)
+	}
+
+	if canSeeDeliveryContacts(role, order.CurrentStatus) {
+		if customer != nil {
+			resp.CustomerPhone = customer.Phone
+		}
+		addr, err := s.orders.GetDeliveryAddress(ctx, order.DeliveryAddressID)
+		if err != nil {
+			slog.WarnContext(ctx, "load order delivery address", "order_id", id, "error", err)
+		} else {
+			resp.DeliveryAddress = addr
+		}
 	}
 	return resp, nil
+}
+
+// canSeeDeliveryContacts hides the phone and the address from a seller until the order is paid.
+func canSeeDeliveryContacts(role, status string) bool {
+	if role != roleSeller {
+		return true
+	}
+	return status != models.StatusPending && status != models.StatusCancelled
 }
 
 // GetMyOrders returns the user's own orders.
@@ -210,7 +233,17 @@ func (s *OrderService) GetShopOrders(ctx context.Context, sellerID uuid.UUID) ([
 	if err != nil {
 		return nil, err
 	}
-	return s.orders.GetOrdersByShopID(ctx, shopID)
+	orders, err := s.orders.GetOrdersByShopID(ctx, shopID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range orders {
+		if !canSeeDeliveryContacts(roleSeller, orders[i].CurrentStatus) {
+			orders[i].CustomerPhone = ""
+			orders[i].DeliveryAddress = ""
+		}
+	}
+	return orders, nil
 }
 
 // CanReview tells whether the user bought and received the product.

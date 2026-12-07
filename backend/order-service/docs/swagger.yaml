@@ -36,6 +36,21 @@ definitions:
         example: 3
         type: integer
     type: object
+  models.DeliveryAddressInfo:
+    properties:
+      address:
+        type: string
+      comment:
+        type: string
+      entrance:
+        type: string
+      floor:
+        type: string
+      intercom:
+        type: string
+    required:
+    - address
+    type: object
   models.Order:
     properties:
       comment:
@@ -208,6 +223,10 @@ definitions:
         type: string
       customer_last_name:
         type: string
+      customer_phone:
+        type: string
+      delivery_address:
+        $ref: '#/definitions/models.DeliveryAddressInfo'
       items:
         items:
           $ref: '#/definitions/models.OrderItemWithName'
@@ -284,6 +303,10 @@ definitions:
         format: uuid
         type: string
       customer_last_name:
+        type: string
+      customer_phone:
+        type: string
+      delivery_address:
         type: string
       delivery_address_id:
         format: uuid

@@ -26,6 +26,7 @@ type Customer struct {
 	FirstName string
 	LastName  string
 	Email     string
+	Phone     string
 }
 
 // OrderRepository provides access to orders, their lines and status history.
@@ -224,8 +225,10 @@ func (r *OrderRepository) GetOrdersByShopID(ctx context.Context, shopID uuid.UUI
 			COALESCE(u.first_name, ''), COALESCE(u.last_name, ''), u.email,
 			COALESCE((SELECT string_agg(p.name, ', ' ORDER BY p.name)
 			          FROM order_items oi JOIN products p ON p.id = oi.product_id
-			          WHERE oi.order_id = o.id), '')
+			          WHERE oi.order_id = o.id), ''),
+			COALESCE(u.phone, ''), COALESCE(da.address, '')
 		`+orderFrom+` JOIN users u ON u.id = o.customer_id
+		LEFT JOIN delivery_addresses da ON da.id = o.delivery_address_id
 		WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, shopID, maxListRows)
 	if err != nil {
 		return nil, fmt.Errorf("query shop orders: %w", err)
@@ -235,7 +238,8 @@ func (r *OrderRepository) GetOrdersByShopID(ctx context.Context, shopID uuid.UUI
 	orders := make([]models.OrderWithCustomer, 0)
 	for rows.Next() {
 		var o models.OrderWithCustomer
-		targets := append(orderTargets(&o.Order), &o.CustomerFirstName, &o.CustomerLastName, &o.CustomerEmail, &o.ProductNames)
+		targets := append(orderTargets(&o.Order), &o.CustomerFirstName, &o.CustomerLastName,
+			&o.CustomerEmail, &o.ProductNames, &o.CustomerPhone, &o.DeliveryAddress)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, fmt.Errorf("scan shop order: %w", err)
 		}
@@ -290,12 +294,26 @@ func (r *OrderRepository) CanReview(ctx context.Context, userID, productID uuid.
 func (r *OrderRepository) GetCustomer(ctx context.Context, customerID uuid.UUID) (*Customer, error) {
 	var c Customer
 	err := r.db.QueryRow(ctx,
-		`SELECT COALESCE(first_name, ''), COALESCE(last_name, ''), email FROM users WHERE id = $1`,
-		customerID).Scan(&c.FirstName, &c.LastName, &c.Email)
+		`SELECT COALESCE(first_name, ''), COALESCE(last_name, ''), email, COALESCE(phone, '')
+		 FROM users WHERE id = $1`,
+		customerID).Scan(&c.FirstName, &c.LastName, &c.Email, &c.Phone)
 	if err != nil {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// GetDeliveryAddress returns the delivery address of an order or ErrAddressNotFound.
+func (r *OrderRepository) GetDeliveryAddress(ctx context.Context, addressID uuid.UUID) (*models.DeliveryAddressInfo, error) {
+	var a models.DeliveryAddressInfo
+	err := r.db.QueryRow(ctx, `
+		SELECT address, COALESCE(entrance, ''), COALESCE(floor, ''), COALESCE(intercom, ''), COALESCE(comment, '')
+		FROM delivery_addresses WHERE id = $1`, addressID,
+	).Scan(&a.Address, &a.Entrance, &a.Floor, &a.Intercom, &a.Comment)
+	if err != nil {
+		return nil, mapNoRows(err, ErrAddressNotFound)
+	}
+	return &a, nil
 }
 
 // GetShopIDBySellerID returns the seller's shop or ErrShopNotFound.

@@ -69,12 +69,14 @@ type StatusHistory struct {
 
 // OrderResponse is an order with its lines, status history and customer contacts.
 type OrderResponse struct {
-	Order             Order               `json:"order" binding:"required"`
-	Items             []OrderItemWithName `json:"items" binding:"required"`
-	Statuses          []StatusHistory     `json:"statuses,omitempty"`
-	CustomerFirstName string              `json:"customer_first_name,omitempty"`
-	CustomerLastName  string              `json:"customer_last_name,omitempty"`
-	CustomerEmail     string              `json:"customer_email,omitempty"`
+	Order             Order                `json:"order" binding:"required"`
+	Items             []OrderItemWithName  `json:"items" binding:"required"`
+	Statuses          []StatusHistory      `json:"statuses,omitempty"`
+	CustomerFirstName string               `json:"customer_first_name,omitempty"`
+	CustomerLastName  string               `json:"customer_last_name,omitempty"`
+	CustomerEmail     string               `json:"customer_email,omitempty"`
+	CustomerPhone     string               `json:"customer_phone,omitempty"`
+	DeliveryAddress   *DeliveryAddressInfo `json:"delivery_address,omitempty"`
 }
 
 // OrderItemWithName is an order line with the product name.
@@ -115,6 +117,8 @@ type OrderWithCustomer struct {
 	CustomerFirstName string `json:"customer_first_name"`
 	CustomerLastName  string `json:"customer_last_name"`
 	CustomerEmail     string `json:"customer_email"`
+	CustomerPhone     string `json:"customer_phone"`
+	DeliveryAddress   string `json:"delivery_address"`
 	ProductNames      string `json:"product_names"`
 }
 
@@ -125,4 +129,13 @@ type OrderSummary struct {
 	ShopID        uuid.UUID `json:"shop_id" format:"uuid" binding:"required"`
 	TotalAmount   float64   `json:"total_amount" example:"5000" binding:"required"` // Сумма в рублях
 	CurrentStatus string    `json:"current_status" example:"pending" binding:"required"`
+}
+
+// DeliveryAddressInfo is the delivery address of an order, shown to the customer and the shop.
+type DeliveryAddressInfo struct {
+	Address  string `json:"address" binding:"required"`
+	Entrance string `json:"entrance,omitempty"`
+	Floor    string `json:"floor,omitempty"`
+	Intercom string `json:"intercom,omitempty"`
+	Comment  string `json:"comment,omitempty"`
 }

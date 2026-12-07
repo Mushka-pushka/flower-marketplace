@@ -717,6 +717,29 @@ const docTemplate = `{
                 }
             }
         },
+        "models.DeliveryAddressInfo": {
+            "type": "object",
+            "required": [
+                "address"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "entrance": {
+                    "type": "string"
+                },
+                "floor": {
+                    "type": "string"
+                },
+                "intercom": {
+                    "type": "string"
+                }
+            }
+        },
         "models.Order": {
             "type": "object",
             "required": [
@@ -949,6 +972,12 @@ const docTemplate = `{
                 "customer_last_name": {
                     "type": "string"
                 },
+                "customer_phone": {
+                    "type": "string"
+                },
+                "delivery_address": {
+                    "$ref": "#/definitions/models.DeliveryAddressInfo"
+                },
                 "items": {
                     "type": "array",
                     "items": {
@@ -1061,6 +1090,12 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "customer_last_name": {
+                    "type": "string"
+                },
+                "customer_phone": {
+                    "type": "string"
+                },
+                "delivery_address": {
                     "type": "string"
                 },
                 "delivery_address_id": {
