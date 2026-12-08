@@ -51,7 +51,9 @@ frontend/.env
 frontend/.env.local
 frontend/.env.*.local
 
-# НО .env.example должны быть в репозитории!
+backend/*/uploads/*
+!backend/*/uploads/.gitkeep
+
 !*.env.example
 !.env.example
 
