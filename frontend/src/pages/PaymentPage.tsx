@@ -9,7 +9,7 @@ import { cancelOrder } from '../api/order.api'
 import { CURRENCY } from '../constants'
 
 const inputClass =
-  'w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]'
+  'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition'
 
 const readPending = (fromState: unknown): PendingCheckout | null => {
   if (fromState && typeof fromState === 'object' && 'payments' in fromState) return fromState as PendingCheckout
@@ -98,13 +98,13 @@ const PaymentPage = () => {
 
   return (
     <div className="max-w-md mx-auto animate-fade-in-up">
-      <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+      <h1 className="text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-6 flex items-center gap-2">
         <FaCreditCard className="text-[#8A9A86]" /> Оплата
       </h1>
       <form onSubmit={handlePay}
-        className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100 space-y-4">
+        className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100 dark:border-gray-700 space-y-4 transition-colors">
         <div className="flex justify-between font-semibold text-base">
-          <span className="text-[#1C1C1C]">К оплате{pending.payments.length > 1 && ` (${pending.payments.length} заказа)`}</span>
+          <span className="text-[#1C1C1C] dark:text-gray-100">К оплате{pending.payments.length > 1 && ` (${pending.payments.length} заказа)`}</span>
           <span className="text-[#8A9A86]">{total} {CURRENCY}</span>
         </div>
         <input value={card.number} onChange={(e) => setCard({ ...card, number: formatCardNumber(e.target.value) })}
@@ -120,7 +120,7 @@ const PaymentPage = () => {
         {import.meta.env.DEV && (
           <p className="text-xs text-gray-400">Тестовая карта (sandbox): 4242 4242 4242 4242, любой будущий срок, любой CVC.</p>
         )}
-        {error && <div className="bg-red-50 text-red-500 p-3 rounded-xl text-sm border border-red-100">{error}</div>}
+        {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 p-3 rounded-xl text-sm border border-red-100 dark:border-red-800">{error}</div>}
         <button type="submit" disabled={paying}
           className="w-full bg-[#8A9A86] text-white py-3 rounded-xl hover:bg-[#7A8A76] transition text-base font-medium disabled:opacity-50 flex items-center justify-center gap-2">
           <FaLock className="text-sm" /> {paying ? 'Оплачиваем...' : `Оплатить ${total} ${CURRENCY}`}

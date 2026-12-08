@@ -14,9 +14,9 @@ import { CURRENCY, PAYMENT_TYPE_ONLINE } from '../constants'
 type CartLine = ReturnType<typeof useCart>['items'][number]
 
 const inputClass =
-  'w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]'
-const labelClass = 'block text-sm font-medium text-[#1C1C1C] mb-1.5'
-const cardClass = 'bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-6 border border-gray-100'
+  'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition'
+const labelClass = 'block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5'
+const cardClass = 'bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-6 border border-gray-100 dark:border-gray-700 transition-colors'
 
 const errorText = (err: unknown) =>
   (axios.isAxiosError(err) && (err.response?.data as { error?: string } | undefined)?.error) ||
@@ -60,9 +60,9 @@ const CheckoutPage = () => {
 
   if (!user) {
     return (
-      <div className="text-center py-16 px-4">
+      <div className="text-center py-16">
         <FaExclamationCircle className="text-5xl text-amber-500 mx-auto mb-4" />
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Войдите в аккаунт</h2>
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-2">Войдите в аккаунт</h2>
         <p className="text-gray-400 mb-4">Чтобы оформить заказ, войдите в свой аккаунт</p>
         <Link to="/login" className="text-[#8A9A86] hover:underline font-medium">Войти</Link>
       </div>
@@ -71,9 +71,9 @@ const CheckoutPage = () => {
 
   if (checkoutItems.length === 0) {
     return (
-      <div className="text-center py-16 px-4">
-        <FaShoppingCart className="text-5xl text-gray-300 mx-auto mb-4" />
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Нечего оформлять</h2>
+      <div className="text-center py-16">
+        <FaShoppingCart className="text-5xl text-gray-300 dark:text-gray-600 mx-auto mb-4" />
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-2">Нечего оформлять</h2>
         <Link to="/catalog" className="text-[#8A9A86] hover:underline font-medium">Перейти в каталог</Link>
       </div>
     )
@@ -127,16 +127,16 @@ const CheckoutPage = () => {
   }
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in-up px-4 sm:px-6 lg:px-8">
-      <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+    <div className="max-w-3xl mx-auto animate-fade-in-up">
+      <h1 className="text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-6 flex items-center gap-2">
         <FaShoppingCart className="text-[#8A9A86]" />
         Оформление заказа
       </h1>
 
       {hasPending && (
-        <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mb-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
           <span>У вас есть неоплаченный заказ.</span>
-          <Link to="/checkout/pay" className="font-medium text-[#8A9A86] hover:underline whitespace-nowrap">Продолжить оплату</Link>
+          <Link to="/checkout/pay" className="font-medium text-[#8A9A86] hover:underline">Продолжить оплату</Link>
         </div>
       )}
 
@@ -150,22 +150,26 @@ const CheckoutPage = () => {
                   <label
                     key={a.id}
                     className={`flex items-start gap-3 p-3 border rounded-xl cursor-pointer transition ${
-                      addressId === a.id ? 'border-[#8A9A86] bg-[#8A9A86]/5' : 'border-gray-200 hover:border-[#8A9A86]'
+                      addressId === a.id 
+                        ? 'border-[#8A9A86] bg-[#8A9A86]/5 dark:bg-[#8A9A86]/10' 
+                        : 'border-gray-200 dark:border-gray-600 hover:border-[#8A9A86]'
                     }`}
                   >
                     <input type="radio" name="addr" checked={addressId === a.id}
                       onChange={() => setAddressId(a.id)} className="mt-1 accent-[#8A9A86]" />
-                    <span className="text-sm text-[#1C1C1C]">{a.address}</span>
+                    <span className="text-sm text-[#1C1C1C] dark:text-gray-100">{a.address}</span>
                   </label>
                 ))}
                 <label
                   className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition ${
-                    addressId === 'new' ? 'border-[#8A9A86] bg-[#8A9A86]/5' : 'border-gray-200 hover:border-[#8A9A86]'
+                    addressId === 'new' 
+                      ? 'border-[#8A9A86] bg-[#8A9A86]/5 dark:bg-[#8A9A86]/10' 
+                      : 'border-gray-200 dark:border-gray-600 hover:border-[#8A9A86]'
                   }`}
                 >
                   <input type="radio" name="addr" checked={addressId === 'new'}
                     onChange={() => setAddressId('new')} className="accent-[#8A9A86]" />
-                  <span className="text-sm text-[#1C1C1C]">Новый адрес</span>
+                  <span className="text-sm text-[#1C1C1C] dark:text-gray-100">Новый адрес</span>
                 </label>
               </div>
             </div>
@@ -174,7 +178,7 @@ const CheckoutPage = () => {
               <>
                 <input name="address" value={form.address} onChange={handleChange} required
                   placeholder="г. Гомель, ул. Советская, д. 10, кв. 25" className={inputClass} />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <input name="entrance" value={form.entrance} onChange={handleChange} placeholder="Подъезд" className={inputClass} />
                   <input name="floor" value={form.floor} onChange={handleChange} placeholder="Этаж" className={inputClass} />
                   <input name="intercom" value={form.intercom} onChange={handleChange} placeholder="Домофон" className={inputClass} />
@@ -183,20 +187,20 @@ const CheckoutPage = () => {
             )}
 
             {!user.phone && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
-                <FaInfoCircle className="text-amber-600 text-lg mt-0.5 flex-shrink-0" />
-                <p className="text-sm text-amber-800">
+              <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-start gap-3">
+                <FaInfoCircle className="text-amber-600 dark:text-amber-400 text-lg mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-amber-800 dark:text-amber-300">
                   В профиле не указан телефон: продавцу не по чему будет согласовать доставку.{' '}
                   <Link to="/profile" className="font-medium text-[#8A9A86] hover:underline">Добавить номер</Link>
                 </p>
               </div>
             )}
 
-            <div className="bg-[#8A9A86]/5 border border-[#8A9A86]/20 rounded-xl p-4 flex items-start gap-3">
+            <div className="bg-[#8A9A86]/5 dark:bg-[#8A9A86]/10 border border-[#8A9A86]/20 dark:border-[#8A9A86]/30 rounded-xl p-4 flex items-start gap-3">
               <FaCreditCard className="text-[#8A9A86] text-lg mt-0.5 flex-shrink-0" />
               <div>
-                <p className="text-sm font-medium text-[#1C1C1C]">Онлайн-оплата картой</p>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <p className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">Онлайн-оплата картой</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                   Следующий шаг: ввод данных карты. {groups.length > 1 && 'Товары из разных магазинов оформятся отдельными заказами, оплата одной картой.'}
                 </p>
               </div>
@@ -208,7 +212,7 @@ const CheckoutPage = () => {
                 placeholder="Позвоните за 15 минут до доставки" className={`${inputClass} resize-none`} />
             </div>
 
-            {error && <div className="bg-red-50 text-red-500 p-3 rounded-xl text-sm border border-red-100">{error}</div>}
+            {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 p-3 rounded-xl text-sm border border-red-100 dark:border-red-800">{error}</div>}
 
             <button type="submit" disabled={loading}
               className="w-full bg-[#8A9A86] text-white py-3 rounded-xl hover:bg-[#7A8A76] transition text-base font-medium disabled:opacity-50">
@@ -217,10 +221,9 @@ const CheckoutPage = () => {
           </form>
         </div>
 
-        {/* Блок "Ваш заказ" — на мобильных будет внизу, на десктопе справа */}
         <div className="md:col-span-1">
           <div className={`${cardClass} md:sticky md:top-4`}>
-            <h2 className="font-semibold text-[#1C1C1C] mb-4 flex items-center gap-2">
+            <h2 className="font-semibold text-[#1C1C1C] dark:text-gray-100 mb-4 flex items-center gap-2">
               <FaShoppingCart className="text-[#8A9A86]" /> Ваш заказ
             </h2>
             <div className="space-y-3 max-h-64 overflow-y-auto">
@@ -228,16 +231,16 @@ const CheckoutPage = () => {
                 <div key={lines[0].shop_id}>
                   {groups.length > 1 && <p className="text-xs text-gray-400 mb-1">Заказ {idx + 1}</p>}
                   {lines.map((item) => (
-                    <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 pb-1.5 gap-2">
-                      <span className="text-[#1C1C1C] truncate">{item.name} × {item.quantity}</span>
-                      <span className="text-[#1C1C1C] font-medium whitespace-nowrap">{item.price * item.quantity} {CURRENCY}</span>
+                    <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 dark:border-gray-700 pb-1.5">
+                      <span className="text-[#1C1C1C] dark:text-gray-100">{item.name} × {item.quantity}</span>
+                      <span className="text-[#1C1C1C] dark:text-gray-100 font-medium">{item.price * item.quantity} {CURRENCY}</span>
                     </div>
                   ))}
                 </div>
               ))}
             </div>
-            <div className="border-t border-gray-100 pt-3 mt-3 flex justify-between font-semibold text-base">
-              <span className="text-[#1C1C1C]">Итого</span>
+            <div className="border-t border-gray-100 dark:border-gray-700 pt-3 mt-3 flex justify-between font-semibold text-base">
+              <span className="text-[#1C1C1C] dark:text-gray-100">Итого</span>
               <span className="text-[#8A9A86]">{total} {CURRENCY}</span>
             </div>
             <p className="text-xs text-gray-400 mt-2">Итоговую сумму подтверждает сервер по актуальным ценам.</p>

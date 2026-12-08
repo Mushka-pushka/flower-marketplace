@@ -9,11 +9,13 @@ const CheckoutSuccess = () => {
   return (
     <div className="max-w-2xl mx-auto text-center py-20 animate-fade-in-up">
       <FaCheckCircle className="text-6xl text-[#8A9A86] mx-auto mb-6" />
-      <h1 className="text-3xl font-bold text-[#1C1C1C] mb-4">Оплата прошла, заказ оформлен!</h1>
-      <p className="text-base text-gray-400 mb-2 max-w-md mx-auto">
+      <h1 className="text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-4">
+        Оплата прошла, заказ оформлен!
+      </h1>
+      <p className="text-base text-gray-400 dark:text-gray-300 mb-2 max-w-md mx-auto">
         {orderIds.length > 1 ? 'Заказы' : 'Заказ'}: {orderIds.map((id) => `№${id.slice(0, 8)}`).join(', ')}
       </p>
-      <p className="text-base text-gray-400 mb-8 max-w-md mx-auto">
+      <p className="text-base text-gray-400 dark:text-gray-300 mb-8 max-w-md mx-auto">
         Продавец подтвердит заказ и свяжется с вами для согласования доставки.
       </p>
       <Link to="/profile"
