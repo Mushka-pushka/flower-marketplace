@@ -318,7 +318,7 @@ func (s *PaymentService) newPayment(orderID, customerID uuid.UUID, amount float6
 	id := uuid.New()
 	p := &models.Payment{
 		ID: id, OrderID: orderID, CustomerID: customerID, Amount: amount,
-		Currency: models.CurrencyRUB, PaymentMethod: method,
+		Currency: models.CurrencyBYN, PaymentMethod: method,
 	}
 	if method == models.MethodCash {
 		// Cash is paid on delivery; the sandbox accepts it at once.

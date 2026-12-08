@@ -23,7 +23,7 @@ const (
 )
 
 // CurrencyRUB is the only supported currency.
-const CurrencyRUB = "RUB"
+const CurrencyBYN = "BYN"
 
 // Payment is a payment for an order. Card numbers are never stored: only the brand and the last digits.
 type Payment struct {
@@ -31,7 +31,7 @@ type Payment struct {
 	OrderID        uuid.UUID  `json:"order_id" format:"uuid" binding:"required"`
 	CustomerID     uuid.UUID  `json:"customer_id" format:"uuid" binding:"required"`
 	Amount         float64    `json:"amount" binding:"required" example:"5000"`
-	Currency       string     `json:"currency" binding:"required" example:"RUB"`
+	Currency       string     `json:"currency" binding:"required" example:"BYN"`
 	Status         string     `json:"status" binding:"required" enums:"pending,completed,failed,cancelled,refunded"`
 	PaymentMethod  string     `json:"payment_method" binding:"required" enums:"card,cash"`
 	Provider       string     `json:"provider" binding:"required" example:"sandbox"`

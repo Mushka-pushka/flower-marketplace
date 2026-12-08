@@ -172,6 +172,31 @@ CREATE TABLE IF NOT EXISTS favorites (
     UNIQUE(user_id, product_id)
 );
 
+-- 14. Платежи (payment-service)
+CREATE TABLE IF NOT EXISTS payments (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id        UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    customer_id     UUID NOT NULL REFERENCES users(id),
+    amount          DECIMAL(10,2) NOT NULL CHECK (amount > 0),
+    currency        VARCHAR(3)   NOT NULL DEFAULT 'BYN',
+    status          VARCHAR(20)  NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'completed', 'failed', 'cancelled', 'refunded')),
+    payment_method  VARCHAR(20)  NOT NULL,
+    provider        VARCHAR(50)  NOT NULL DEFAULT 'sandbox',
+    transaction_id  VARCHAR(100),
+    card_brand      VARCHAR(20),
+    card_last4      VARCHAR(4),
+    failure_code    VARCHAR(50),
+    failure_message TEXT,
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    payment_url     VARCHAR(500),
+    expires_at      TIMESTAMP,
+    completed_at    TIMESTAMP,
+    refunded_at     TIMESTAMP,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ============================================
 -- ДОБАВЛЯЕМ ИНДЕКСЫ ДЛЯ БЫСТРОГО ПОИСКА
 -- ============================================
@@ -191,6 +216,11 @@ CREATE INDEX IF NOT EXISTS idx_order_status_history_order_id ON order_status_his
 CREATE INDEX IF NOT EXISTS idx_products_shop_id ON products(shop_id);
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_cart_items_user_id ON cart_items(user_id);
+
+-- Один платёж на заказ
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_order_id ON payments(order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_customer_id ON payments(customer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
 
 -- ============================================
 -- ЗАПОЛНЯЕМ СПРАВОЧНИКИ НАЧАЛЬНЫМИ ДАННЫМИ
