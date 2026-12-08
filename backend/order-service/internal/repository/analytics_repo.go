@@ -26,10 +26,10 @@ func (r *AnalyticsRepository) GetSellerAnalytics(ctx context.Context, shopID uui
 	var a models.SellerAnalytics
 	err := r.db.QueryRow(ctx, `
 		SELECT COUNT(*),
-		       COALESCE(SUM(total_amount) FILTER (WHERE current_status NOT IN ('pending', 'cancelled')), 0),
+		       ROUND(COALESCE(SUM(total_amount) FILTER (WHERE current_status NOT IN ('pending', 'cancelled')), 0)::numeric, 2),
 		       COUNT(*) FILTER (WHERE current_status = 'delivered'),
 		       COUNT(*) FILTER (WHERE current_status = 'cancelled'),
-		       COALESCE(AVG(total_amount) FILTER (WHERE current_status NOT IN ('pending', 'cancelled')), 0)
+		       ROUND(COALESCE(AVG(total_amount) FILTER (WHERE current_status NOT IN ('pending', 'cancelled')), 0)::numeric, 2)
 		FROM orders WHERE shop_id = $1`, shopID,
 	).Scan(&a.TotalOrders, &a.TotalRevenue, &a.CompletedOrders, &a.CancelledOrders, &a.AverageOrderSum)
 	if err != nil {
@@ -41,7 +41,7 @@ func (r *AnalyticsRepository) GetSellerAnalytics(ctx context.Context, shopID uui
 // GetPopularProducts returns the best-selling products among delivered orders of a shop.
 func (r *AnalyticsRepository) GetPopularProducts(ctx context.Context, shopID uuid.UUID, limit int) ([]models.PopularProduct, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT oi.product_id::text, p.name, SUM(oi.quantity), SUM(oi.total), COUNT(DISTINCT oi.order_id)
+		SELECT oi.product_id::text, p.name, SUM(oi.quantity), ROUND(SUM(oi.total)::numeric, 2), COUNT(DISTINCT oi.order_id)
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
 		JOIN products p ON p.id = oi.product_id
@@ -90,7 +90,7 @@ func (r *AnalyticsRepository) GetOrderStatsByStatus(ctx context.Context, shopID 
 // Pending and cancelled orders are not counted.
 func (r *AnalyticsRepository) GetSalesDynamics(ctx context.Context, shopID uuid.UUID, days int) ([]models.SalesDay, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT created_at::date::text, COUNT(*), COALESCE(SUM(total_amount), 0)
+		SELECT created_at::date::text, COUNT(*), ROUND(COALESCE(SUM(total_amount), 0)::numeric, 2)
 		FROM orders
 		WHERE shop_id = $1
 		  AND current_status NOT IN ('pending', 'cancelled')
