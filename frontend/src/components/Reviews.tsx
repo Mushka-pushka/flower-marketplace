@@ -4,7 +4,7 @@ import { getProductReviews, getMyReviews, createReview, updateReview, deleteRevi
 import { canReviewProduct } from '../api/order.api'
 import type { Review } from '../api/catalog.api'
 import { useAuth } from '../context/AuthContext'
-import { assetUrl } from '../api/session' // или '../utils/assets'
+import { assetUrl } from '../api/session'
 import { ASSET_ORIGINS } from '../constants'
 import { toast } from 'react-hot-toast'
 
@@ -14,6 +14,10 @@ interface ReviewsProps {
 }
 
 const PAGE = 20
+
+const textareaClass =
+  'w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none'
+const emptyStar = 'text-gray-300 dark:text-gray-600'
 
 const Reviews = ({ productId, averageRating }: ReviewsProps) => {
   const { user } = useAuth()
@@ -26,7 +30,6 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
   const [hasUserReviewed, setHasUserReviewed] = useState(false)
   const [hasMore, setHasMore] = useState(false)
 
-  // Состояния для редактирования
   const [editingReview, setEditingReview] = useState<string | null>(null)
   const [editRating, setEditRating] = useState(5)
   const [editComment, setEditComment] = useState('')
@@ -37,7 +40,6 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
     setHasMore(data.length === PAGE)
   }
 
-  // Загрузка данных при монтировании или смене товара/пользователя
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -55,8 +57,8 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
         setHasUserReviewed(mine.some((r) => r.product_id === productId))
       })
       .catch(() => {})
-      .finally(() => { 
-        if (!cancelled) setLoading(false) 
+      .finally(() => {
+        if (!cancelled) setLoading(false)
       })
 
     return () => { cancelled = true }
@@ -64,17 +66,15 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (hasUserReviewed) {
       toast.error('Вы уже оставили отзыв на этот товар')
       return
     }
-
     if (!user) {
       toast.error('Войдите в аккаунт, чтобы оставить отзыв')
       return
     }
-
     if (!canReview) {
       toast.error('Вы можете оставить отзыв только на товары, которые заказывали и получали')
       return
@@ -82,22 +82,15 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
 
     setSubmitting(true)
     try {
-      await createReview({
-        product_id: productId,
-        rating,
-        comment,
-      })
+      await createReview({ product_id: productId, rating, comment })
       toast.success('Спасибо за ваш отзыв!')
       await loadReviews(0)
-      
-      // Обновляем флаг после перезагрузки
       const mine = await getMyReviews()
       setHasUserReviewed(mine.some((r) => r.product_id === productId))
-      
       setRating(5)
       setComment('')
     } catch {
-      // Ошибку покажет глобальный интерсептор
+      // ошибку покажет глобальный интерсептор
     } finally {
       setSubmitting(false)
     }
@@ -111,7 +104,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
       setHasUserReviewed(false)
       toast.success('Отзыв удален')
     } catch {
-      // Ошибку покажет глобальный интерсептор
+      // ошибку покажет глобальный интерсептор
     }
   }
 
@@ -129,15 +122,12 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
 
   const handleSaveEdit = async (reviewId: string) => {
     try {
-      await updateReview(reviewId, {
-        rating: editRating,
-        comment: editComment,
-      })
+      await updateReview(reviewId, { rating: editRating, comment: editComment })
       await loadReviews(0)
       setEditingReview(null)
       toast.success('Отзыв обновлен')
     } catch {
-      // Ошибку покажет глобальный интерсептор
+      // ошибку покажет глобальный интерсептор
     }
   }
 
@@ -145,12 +135,9 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
     return <div className="text-gray-400 text-sm">Загрузка отзывов...</div>
   }
 
-  // Если рейтинг передан из товара, используем его, иначе считаем локально
-  const average = averageRating ?? (
-    reviews.length > 0 
-      ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length 
-      : 0
-  )
+  const average =
+    averageRating ??
+    (reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0)
 
   return (
     <div className="mt-4">
@@ -161,22 +148,23 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
               {star <= Math.round(average) ? (
                 <FaStar className="text-[#8A9A86]" />
               ) : (
-                <FaRegStar className="text-gray-300" />
+                <FaRegStar className={emptyStar} />
               )}
             </span>
           ))}
         </div>
-        <span className="text-sm font-medium text-[#1C1C1C]">
-          {average.toFixed(1)}
-        </span>
+        <span className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">{average.toFixed(1)}</span>
         <span className="text-sm text-gray-400">
           ({reviews.length}{hasMore ? '+' : ''} отзывов)
         </span>
       </div>
 
       {user && canReview && !hasUserReviewed && (
-        <form onSubmit={handleSubmit} className="mb-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
-          <h4 className="font-medium text-[#1C1C1C] mb-2">Оставить отзыв</h4>
+        <form
+          onSubmit={handleSubmit}
+          className="mb-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-100 dark:border-gray-700"
+        >
+          <h4 className="font-medium text-[#1C1C1C] dark:text-gray-100 mb-2">Оставить отзыв</h4>
           <div className="flex items-center gap-1 mb-2">
             {[1, 2, 3, 4, 5].map((star) => (
               <button
@@ -185,11 +173,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                 onClick={() => setRating(star)}
                 className="text-2xl hover:scale-110 transition"
               >
-                {star <= rating ? (
-                  <FaStar className="text-[#8A9A86]" />
-                ) : (
-                  <FaRegStar className="text-gray-300" />
-                )}
+                {star <= rating ? <FaStar className="text-[#8A9A86]" /> : <FaRegStar className={emptyStar} />}
               </button>
             ))}
           </div>
@@ -197,7 +181,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Поделитесь впечатлениями о товаре..."
-            className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
+            className={textareaClass}
             rows={2}
             required
           />
@@ -212,7 +196,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
       )}
 
       {user && hasUserReviewed && (
-        <div className="mb-4 p-3 bg-green-50 rounded-xl border border-green-200 text-sm text-green-700">
+        <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-200 dark:border-green-800 text-sm text-green-700 dark:text-green-400">
           ✓ Вы уже оставили отзыв на этот товар. Вы можете редактировать или удалить его ниже.
         </div>
       )}
@@ -232,9 +216,9 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
             const isEditing = editingReview === review.id
 
             return (
-              <div key={review.id} className="border-b border-gray-100 pb-2 last:border-0">
+              <div key={review.id} className="border-b border-gray-100 dark:border-gray-700 pb-2 last:border-0">
                 {isEditing ? (
-                  <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
+                  <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-200 dark:border-gray-600">
                     <div className="flex items-center gap-1 mb-2">
                       {[1, 2, 3, 4, 5].map((star) => (
                         <button
@@ -243,18 +227,14 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                           onClick={() => setEditRating(star)}
                           className="text-xl hover:scale-110 transition"
                         >
-                          {star <= editRating ? (
-                            <FaStar className="text-[#8A9A86]" />
-                          ) : (
-                            <FaRegStar className="text-gray-300" />
-                          )}
+                          {star <= editRating ? <FaStar className="text-[#8A9A86]" /> : <FaRegStar className={emptyStar} />}
                         </button>
                       ))}
                     </div>
                     <textarea
                       value={editComment}
                       onChange={(e) => setEditComment(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
+                      className={textareaClass}
                       rows={2}
                     />
                     <div className="flex gap-2 mt-2">
@@ -266,7 +246,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                       </button>
                       <button
                         onClick={handleCancelEdit}
-                        className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                        className="px-3 py-1 text-sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-100 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-500 transition"
                       >
                         Отмена
                       </button>
@@ -276,19 +256,18 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                   <>
                     <div className="flex items-center gap-2">
                       {review.user_avatar ? (
-                        <img 
-                          src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)} 
-                          alt={review.user_name || 'Пользователь'} 
-                          className="w-6 h-6 rounded-full object-cover border border-gray-200"
+                        <img
+                          src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)}
+                          alt={review.user_name || 'Пользователь'}
+                          className="w-6 h-6 rounded-full object-cover border border-gray-200 dark:border-gray-600"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none'
                           }}
                         />
-                      ) : null}
-                      {!review.user_avatar && (
+                      ) : (
                         <FaUser className="text-gray-400 text-sm" />
                       )}
-                      <span className="text-sm font-medium text-[#1C1C1C]">
+                      <span className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">
                         {review.user_name || 'Пользователь'}
                       </span>
                       <div className="flex items-center gap-0.5 ml-auto">
@@ -297,27 +276,26 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                             {star <= review.rating ? (
                               <FaStar className="text-[#8A9A86]" />
                             ) : (
-                              <FaRegStar className="text-gray-300" />
+                              <FaRegStar className={emptyStar} />
                             )}
                           </span>
                         ))}
                       </div>
                     </div>
-                    <p className="text-sm text-gray-600 mt-0.5">{review.comment}</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5">{review.comment}</p>
                     <p className="text-xs text-gray-400 mt-0.5">
                       {new Date(review.created_at).toLocaleDateString('ru-RU')}
                     </p>
 
-                    {/* Блок с ответом продавца */}
                     {review.reply && (
-                      <div className="mt-2 ml-4 pl-3 border-l-2 border-[#8A9A86] bg-gray-50/50 rounded-r-lg p-2">
+                      <div className="mt-2 ml-4 pl-3 border-l-2 border-[#8A9A86] bg-gray-50/50 dark:bg-gray-700/40 rounded-r-lg p-2">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-medium text-[#8A9A86]">Продавец ответил:</span>
                           <span className="text-xs text-gray-400">
                             {review.reply_created_at && new Date(review.reply_created_at).toLocaleDateString('ru-RU')}
                           </span>
                         </div>
-                        <p className="text-sm text-gray-700 mt-0.5">{review.reply}</p>
+                        <p className="text-sm text-gray-700 dark:text-gray-200 mt-0.5">{review.reply}</p>
                         {review.reply_updated_at && review.reply_created_at !== review.reply_updated_at && (
                           <span className="text-[10px] text-gray-400">(отредактировано)</span>
                         )}
@@ -328,13 +306,13 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
                       <div className="flex gap-3 mt-1">
                         <button
                           onClick={() => handleStartEdit(review)}
-                          className="text-xs text-blue-500 hover:text-blue-700 transition flex items-center gap-1"
+                          className="text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition flex items-center gap-1"
                         >
                           <FaEdit className="text-[10px]" /> Редактировать
                         </button>
                         <button
                           onClick={() => handleDeleteReview(review.id)}
-                          className="text-xs text-red-500 hover:text-red-700 transition flex items-center gap-1"
+                          className="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-300 transition flex items-center gap-1"
                         >
                           <FaTrash className="text-[10px]" /> Удалить
                         </button>
@@ -351,7 +329,7 @@ const Reviews = ({ productId, averageRating }: ReviewsProps) => {
       {hasMore && (
         <button
           onClick={() => loadReviews(reviews.length)}
-          className="mt-4 w-full py-2 bg-gray-50 text-[#8A9A86] font-medium text-sm rounded-xl hover:bg-gray-100 transition border border-gray-200"
+          className="mt-4 w-full py-2 bg-gray-50 dark:bg-gray-700 text-[#8A9A86] font-medium text-sm rounded-xl hover:bg-gray-100 dark:hover:bg-gray-600 transition border border-gray-200 dark:border-gray-600"
         >
           Показать ещё
         </button>

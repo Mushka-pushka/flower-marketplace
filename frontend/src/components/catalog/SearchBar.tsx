@@ -19,7 +19,6 @@ const SearchBar = ({ onSearch, initialValue = '' }: SearchBarProps) => {
   const listRef = useRef<HTMLDivElement>(null)
   const skipNextFetch = useRef(false)
 
-  // внешнее изменение запроса (например, «сбросить фильтры»)
   useEffect(() => { setQuery(initialValue) }, [initialValue])
 
   useEffect(() => {
@@ -59,7 +58,7 @@ const SearchBar = ({ onSearch, initialValue = '' }: SearchBarProps) => {
     skipNextFetch.current = true
     setOpen(false)
     setSelectedIndex(-1)
-    onSearch(text.trim()) // пустая строка сбрасывает поиск
+    onSearch(text.trim())
   }
 
   const pick = (s: AutocompleteSuggestion) => {
@@ -94,7 +93,7 @@ const SearchBar = ({ onSearch, initialValue = '' }: SearchBarProps) => {
           placeholder="Поиск цветов..."
           role="combobox"
           aria-expanded={open}
-          className="w-full px-4 py-2.5 border border-gray-200 rounded-l-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C] text-sm"
+          className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-l-xl bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm"
         />
         <button type="submit" aria-label="Найти"
           className="bg-[#8A9A86] text-white px-5 py-2.5 rounded-r-xl hover:bg-[#7A8A76] transition flex items-center text-sm font-medium">
@@ -104,19 +103,21 @@ const SearchBar = ({ onSearch, initialValue = '' }: SearchBarProps) => {
 
       {open && suggestions.length > 0 && (
         <div ref={listRef} role="listbox"
-          className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] z-20 max-h-60 overflow-y-auto">
+          className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.4)] z-20 max-h-60 overflow-y-auto">
           {suggestions.map((s, index) => (
             <div key={`${s.type}-${s.slug}-${index}`} role="option" aria-selected={index === selectedIndex}
               onClick={() => pick(s)} onMouseEnter={() => setSelectedIndex(index)}
               className={`px-4 py-2.5 cursor-pointer flex items-center gap-2 transition ${
-                index === selectedIndex ? 'bg-[#8A9A86]/10' : 'hover:bg-gray-50'
+                index === selectedIndex
+                  ? 'bg-[#8A9A86]/10 dark:bg-[#8A9A86]/20'
+                  : 'hover:bg-gray-50 dark:hover:bg-gray-700'
               }`}>
               <span className="text-sm flex items-center justify-center w-5 text-[#8A9A86]">
                 {s.type === 'product' && <FaLeaf />}
                 {s.type === 'category' && <FaFolder />}
                 {s.type === 'tag' && <FaTag />}
               </span>
-              <span className="text-[#1C1C1C]">{s.text}</span>
+              <span className="text-[#1C1C1C] dark:text-gray-100">{s.text}</span>
               <span className="text-gray-400 text-xs ml-auto">{typeLabel[s.type]}</span>
             </div>
           ))}

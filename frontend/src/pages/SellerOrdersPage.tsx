@@ -13,7 +13,7 @@ import { getShopOrders, getOrderDetails } from '../api/order.api'
 import type { Order, OrderDetails } from '../api/order.api'
 import OrderTimeline from '../components/OrderTimeline'
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
-import { usePolling } from '../hooks/usePolling' // <-- импорт
+import { usePolling } from '../hooks/usePolling'
 import { CURRENCY } from '../constants'
 
 const SellerOrdersPage = () => {
@@ -25,10 +25,8 @@ const SellerOrdersPage = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
 
-  // Блокировка скролла для модалки
   useBodyScrollLock(isModalOpen)
 
-  // silent = true: не показываем глобальный лоадер при фоновом обновлении
   const fetchOrders = async (silent = false) => {
     try {
       if (!silent) setLoading(true)
@@ -36,8 +34,6 @@ const SellerOrdersPage = () => {
       setOrders(Array.isArray(data) ? data : [])
       setError('')
     } catch {
-      // Ошибку уже покажет глобальный интерсептор (если не silent)
-      // Но список очищаем, чтобы не висели старые данные
       if (!silent) setOrders([])
     } finally {
       if (!silent) setLoading(false)
@@ -45,10 +41,9 @@ const SellerOrdersPage = () => {
   }
 
   useEffect(() => {
-    fetchOrders(false) // Первая загрузка — с лоадером
+    fetchOrders(false)
   }, [])
 
-  // Тихий опрос каждые 15 секунд
   usePolling(() => fetchOrders(true), 15000)
 
   const handleOrderClick = async (orderId: string) => {
@@ -57,11 +52,9 @@ const SellerOrdersPage = () => {
       setSelectedOrder(details)
       setIsModalOpen(true)
     } catch {
-      // Ошибку покажет интерсептор
     }
   }
 
-  // Обновление данных после смены статуса
   const handleStatusUpdate = async () => {
     await fetchOrders(true)
     if (selectedOrder) {
@@ -90,27 +83,22 @@ const SellerOrdersPage = () => {
 
   const getStatusColor = (status: string) => {
     const map: Record<string, string> = {
-      pending: 'text-yellow-600 bg-yellow-50 border-yellow-200',
-      paid: 'text-blue-600 bg-blue-50 border-blue-200',
-      confirmed: 'text-blue-600 bg-blue-50 border-blue-200',
-      preparing: 'text-purple-600 bg-purple-50 border-purple-200',
-      packing: 'text-indigo-600 bg-indigo-50 border-indigo-200',
-      delivery: 'text-orange-600 bg-orange-50 border-orange-200',
-      delivered: 'text-green-600 bg-green-50 border-green-200',
-      cancelled: 'text-red-600 bg-red-50 border-red-200',
+      pending: 'text-yellow-600 bg-yellow-50 border-yellow-200 dark:text-yellow-400 dark:bg-yellow-900/20 dark:border-yellow-800',
+      paid: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:border-blue-800',
+      confirmed: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:border-blue-800',
+      preparing: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-900/20 dark:border-purple-800',
+      packing: 'text-indigo-600 bg-indigo-50 border-indigo-200 dark:text-indigo-400 dark:bg-indigo-900/20 dark:border-indigo-800',
+      delivery: 'text-orange-600 bg-orange-50 border-orange-200 dark:text-orange-400 dark:bg-orange-900/20 dark:border-orange-800',
+      delivered: 'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-900/20 dark:border-green-800',
+      cancelled: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-900/20 dark:border-red-800',
     }
-    return map[status] || 'text-gray-600 bg-gray-50 border-gray-200'
+    return map[status] || 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-300 dark:bg-gray-700 dark:border-gray-600'
   }
 
-  // Фильтрация с поиском
   const filteredOrders = orders.filter((order) => {
-    // Если выбрано "Все", скрываем неоплаченные заказы
     if (statusFilter === 'all' && order.current_status === 'pending') return false
-
-    // Фильтр по статусу
     if (statusFilter !== 'all' && order.current_status !== statusFilter) return false
 
-    // Поиск
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
       const orderId = order.id.toLowerCase()
@@ -139,7 +127,6 @@ const SellerOrdersPage = () => {
     { value: 'cancelled', label: 'Отменены' },
   ]
 
-  // Ранний return только для первой загрузки (когда данных еще нет)
   if (loading && orders.length === 0) {
     return <div className="text-center py-8 text-gray-400">Загрузка заказов...</div>
   }
@@ -151,7 +138,7 @@ const SellerOrdersPage = () => {
   if (!orders || orders.length === 0) {
     return (
       <div>
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-4 flex items-center gap-2">
           <FaBox className="text-[#8A9A86]" />
           Заказы магазина
         </h2>
@@ -162,7 +149,7 @@ const SellerOrdersPage = () => {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
+      <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-4 flex items-center gap-2">
         <FaBox className="text-[#8A9A86]" />
         Заказы магазина
       </h2>
@@ -174,7 +161,7 @@ const SellerOrdersPage = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C] text-sm"
+            className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 text-sm"
           >
             {statusOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -191,7 +178,7 @@ const SellerOrdersPage = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Поиск по номеру заказа или покупателю..."
-            className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C] text-sm"
+            className="w-full pl-9 pr-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 text-sm placeholder:text-gray-400 dark:placeholder:text-gray-500"
           />
         </div>
 
@@ -206,12 +193,12 @@ const SellerOrdersPage = () => {
           <div
             key={order.id}
             onClick={() => handleOrderClick(order.id)}
-            className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-4 cursor-pointer border border-gray-100"
+            className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-4 cursor-pointer border border-gray-100 dark:border-gray-700"
           >
             <div className="flex justify-between items-start">
               <div className="flex-1">
                 <div className="flex items-center gap-3 flex-wrap">
-                  <p className="text-sm font-medium text-[#1C1C1C]">
+                  <p className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">
                     Заказ #{order.id.slice(0, 8)}
                   </p>
                   <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(order.current_status)}`}>
@@ -229,7 +216,7 @@ const SellerOrdersPage = () => {
                   })} • Сумма: <span className="font-bold text-[#8A9A86]">{order.total_amount} {CURRENCY}</span>
                 </p>
                 <p className="text-sm text-gray-400">
-                  Товары: <span className="text-[#1C1C1C] font-medium">
+                  Товары: <span className="text-[#1C1C1C] dark:text-gray-100 font-medium">
                     {order.product_names ? order.product_names.split(', ').slice(0, 3).join(', ') + (order.product_names.split(',').length > 3 ? '...' : '') : '—'}
                   </span>
                 </p>
@@ -237,12 +224,12 @@ const SellerOrdersPage = () => {
 
               <div className="flex flex-col items-end gap-2">
                 {order.current_status === 'delivered' && (
-                  <span className="text-xs text-green-600 font-medium flex items-center gap-1">
+                  <span className="text-xs text-green-600 dark:text-green-400 font-medium flex items-center gap-1">
                     <FaCheckCircle className="text-xs" /> Завершён
                   </span>
                 )}
                 {order.current_status === 'cancelled' && (
-                  <span className="text-xs text-red-600 font-medium flex items-center gap-1">
+                  <span className="text-xs text-red-600 dark:text-red-400 font-medium flex items-center gap-1">
                     <FaTimesCircle className="text-xs" /> Отменён
                   </span>
                 )}
@@ -272,17 +259,17 @@ const SellerOrdersPage = () => {
             onClick={() => setIsModalOpen(false)}
           >
             <div
-              className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-[0_8px_40px_rgba(0,0,0,0.08)] border border-gray-100 animate-fade-in-up"
+              className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-[0_8px_40px_rgba(0,0,0,0.08)] border border-gray-100 dark:border-gray-700 animate-fade-in-up"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100">
-                <h2 className="text-xl font-bold text-[#1C1C1C] flex items-center gap-2">
+              <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">
+                <h2 className="text-xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
                   <FaShoppingBag className="text-[#8A9A86]" />
                   Заказ #{selectedOrder.order.id.slice(0, 8)}
                 </h2>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 text-2xl leading-none transition flex-shrink-0"
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition flex-shrink-0"
                 >
                   <FaTimes />
                 </button>
@@ -290,18 +277,17 @@ const SellerOrdersPage = () => {
 
               <div className="mb-4">
                 <p className="text-sm text-gray-400">
-                  Покупатель: <span className="font-medium text-[#1C1C1C]">
+                  Покупатель: <span className="font-medium text-[#1C1C1C] dark:text-gray-100">
                     {selectedOrder.customer_first_name} {selectedOrder.customer_last_name}
                   </span>
                 </p>
 
                 <p className="text-sm text-gray-400">
-                  Email: <span className="font-medium text-[#1C1C1C]">{selectedOrder.customer_email}</span>
+                  Email: <span className="font-medium text-[#1C1C1C] dark:text-gray-100">{selectedOrder.customer_email}</span>
                 </p>
 
-                {/* Телефон (появится только если бэкенд его отдал) */}
                 {selectedOrder.customer_phone && (
-                  <p className="text-sm text-[#1C1C1C] mt-1">
+                  <p className="text-sm text-[#1C1C1C] dark:text-gray-100 mt-1">
                     Телефон:{' '}
                     <a
                       href={`tel:${selectedOrder.customer_phone}`}
@@ -312,9 +298,8 @@ const SellerOrdersPage = () => {
                   </p>
                 )}
 
-                {/* Адрес доставки (объект) */}
                 {selectedOrder.delivery_address && (
-                  <div className="text-sm text-[#1C1C1C] mt-1">
+                  <div className="text-sm text-[#1C1C1C] dark:text-gray-100 mt-1">
                     Адрес: <span className="font-medium">
                       {selectedOrder.delivery_address.address}
                       {selectedOrder.delivery_address.entrance && `, подъезд ${selectedOrder.delivery_address.entrance}`}
@@ -322,7 +307,7 @@ const SellerOrdersPage = () => {
                       {selectedOrder.delivery_address.intercom && `, домофон ${selectedOrder.delivery_address.intercom}`}
                     </span>
                     {selectedOrder.delivery_address.comment && (
-                      <p className="text-xs text-gray-500 mt-0.5">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                         Комментарий: {selectedOrder.delivery_address.comment}
                       </p>
                     )}
@@ -344,8 +329,8 @@ const SellerOrdersPage = () => {
                 </p>
               </div>
 
-              <div className="border-t border-gray-100 pt-4">
-                <h3 className="font-semibold text-[#1C1C1C] mb-3">История статусов</h3>
+              <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
+                <h3 className="font-semibold text-[#1C1C1C] dark:text-gray-100 mb-3">История статусов</h3>
                 <OrderTimeline
                   statuses={selectedOrder.statuses}
                   orderId={selectedOrder.order.id}
@@ -354,18 +339,18 @@ const SellerOrdersPage = () => {
                 />
               </div>
 
-              <div className="border-t border-gray-100 pt-4 mt-4">
-                <h3 className="font-semibold text-[#1C1C1C] mb-2">Товары</h3>
+              <div className="border-t border-gray-100 dark:border-gray-700 pt-4 mt-4">
+                <h3 className="font-semibold text-[#1C1C1C] dark:text-gray-100 mb-2">Товары</h3>
                 <div className="space-y-2">
                   {selectedOrder.items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex justify-between text-sm border-b border-gray-100 pb-2 last:border-0"
+                      className="flex justify-between text-sm border-b border-gray-100 dark:border-gray-700 pb-2 last:border-0"
                     >
                       <span className="text-gray-400">
                         {item.quantity} × {item.price} {CURRENCY}
                       </span>
-                      <span className="text-[#1C1C1C] font-medium">{item.total} {CURRENCY}</span>
+                      <span className="text-[#1C1C1C] dark:text-gray-100 font-medium">{item.total} {CURRENCY}</span>
                     </div>
                   ))}
                 </div>

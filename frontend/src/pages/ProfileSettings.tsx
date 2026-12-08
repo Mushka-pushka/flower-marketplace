@@ -3,7 +3,7 @@ import { FaUser, FaCamera, FaSave, FaKey, FaEye, FaEyeSlash } from 'react-icons/
 import { useAuth } from '../context/AuthContext'
 import { updateProfile, changePassword } from '../api/auth.api'
 import { uploadAvatar } from '../api/upload.api'
-import { assetUrl } from '../api/session' // или '../utils/assets'
+import { assetUrl } from '../api/session'
 import { ASSET_ORIGINS } from '../constants'
 import { toast } from 'react-hot-toast'
 
@@ -11,17 +11,14 @@ const ProfileSettings = () => {
   const { user, updateUser } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Личные данные
   const [firstName, setFirstName] = useState(user?.first_name || '')
   const [lastName, setLastName] = useState(user?.last_name || '')
   const [phone, setPhone] = useState(user?.phone || '')
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '')
   const [loading, setLoading] = useState(false)
 
-  // Полный URL для аватара через утилиту
   const avatarFullUrl = avatarUrl ? assetUrl(avatarUrl, ASSET_ORIGINS.avatars) : ''
 
-  // Смена пароля
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -30,7 +27,6 @@ const ProfileSettings = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [passwordLoading, setPasswordLoading] = useState(false)
 
-  // Сохранение личных данных
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
@@ -49,13 +45,11 @@ const ProfileSettings = () => {
       }
       toast.success('Профиль обновлён')
     } catch {
-      // Ошибку покажет глобальный интерсептор
     } finally {
       setLoading(false)
     }
   }
 
-  // Смена пароля
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -77,18 +71,15 @@ const ProfileSettings = () => {
       setNewPassword('')
       setConfirmPassword('')
     } catch {
-      // Ошибку покажет глобальный интерсептор (например, неверный старый пароль)
     } finally {
       setPasswordLoading(false)
     }
   }
 
-  // Загрузка аватара
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    // Проверка типа файла (строго JPEG, PNG, GIF, WebP)
     if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
       toast.error('Допустимы JPEG, PNG, GIF и WebP')
       return
@@ -97,195 +88,209 @@ const ProfileSettings = () => {
     try {
       const result = await uploadAvatar(file)
       setAvatarUrl(result.avatar_url ?? '')
-
       if (user) {
         updateUser({ avatar_url: result.avatar_url })
       }
       toast.success('Аватар обновлён')
     } catch {
-
     }
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <h2 className="text-2xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+    <div className="max-w-2xl mx-auto animate-fade-in-up">
+      <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-6 flex items-center gap-2">
         <FaUser className="text-[#8A9A86]" />
         Настройки профиля
       </h2>
 
       <div className="space-y-6">
-        {/* Личные данные */}
-        <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
-          <h3 className="text-lg font-semibold text-[#1C1C1C] mb-4">Личные данные</h3>
+        {/* --- КАРТОЧКА: ЛИЧНЫЕ ДАННЫЕ --- */}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 dark:border-gray-700 overflow-hidden transition-colors">
+          <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+            <h3 className="text-lg font-semibold text-[#1C1C1C] dark:text-gray-100">Личные данные</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Обновите фотографию и контактные данные</p>
+          </div>
 
-          <form onSubmit={handleSaveProfile} className="space-y-4">
-            {/* Аватар */}
-            <div className="flex items-center gap-4">
-              <div className="relative w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden border-2 border-gray-200">
-                {avatarFullUrl ? (
-                  <img
-                    src={avatarFullUrl}
-                    alt="Avatar"
-                    className="w-full h-full object-cover"
-                    key={avatarFullUrl}
+          <form onSubmit={handleSaveProfile}>
+            <div className="p-6 space-y-6">
+              {/* Аватар */}
+              <div className="flex items-center gap-6">
+                <div className="relative w-20 h-20 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center overflow-hidden border-2 border-gray-200 dark:border-gray-600">
+                  {avatarFullUrl ? (
+                    <img
+                      src={avatarFullUrl}
+                      alt="Avatar"
+                      className="w-full h-full object-cover"
+                      key={avatarFullUrl}
+                    />
+                  ) : (
+                    <FaUser className="text-3xl text-gray-400" />
+                  )}
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 transition text-sm font-medium"
+                  >
+                    <FaCamera /> Загрузить фото
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
                   />
-                ) : (
-                  <FaUser className="text-3xl text-gray-400" />
-                )}
+                  <p className="text-xs text-gray-400 mt-2">JPEG, PNG, GIF, WebP до 5MB</p>
+                </div>
               </div>
+
+              {/* Поля */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Имя</label>
+                  <input
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Фамилия</label>
+                  <input
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition"
+                    required
+                  />
+                </div>
+              </div>
+
               <div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-[#1C1C1C] rounded-xl hover:bg-gray-200 transition text-sm font-medium"
-                >
-                  <FaCamera /> Загрузить фото
-                </button>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Email</label>
                 <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/gif,image/webp"
-                  onChange={handleAvatarUpload}
-                  className="hidden"
+                  type="email"
+                  value={user?.email || ''}
+                  disabled
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 cursor-not-allowed"
                 />
-                <p className="text-xs text-gray-400 mt-1">JPEG, PNG, GIF, WebP до 5MB</p>
+                <p className="text-xs text-gray-400 mt-1.5">Email нельзя изменить</p>
               </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Имя</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Телефон</label>
                 <input
-                  type="text"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Фамилия</label>
-                <input
-                  type="text"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
-                  required
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+375 (29) 123-45-67"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Email</label>
-              <input
-                type="email"
-                value={user?.email || ''}
-                disabled
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 text-gray-500 cursor-not-allowed"
-              />
-              <p className="text-xs text-gray-400 mt-1">Email нельзя изменить</p>
+            {/* Футер с кнопкой */}
+            <div className="px-6 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 flex justify-end">
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex items-center gap-2 px-6 py-2.5 bg-[#8A9A86] text-white rounded-lg hover:bg-[#7A8A76] transition text-sm font-medium disabled:opacity-50 shadow-sm"
+              >
+                <FaSave /> {loading ? 'Сохранение...' : 'Сохранить изменения'}
+              </button>
             </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Телефон</label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+375 (29) 123-45-67"
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex items-center gap-2 px-6 py-2.5 bg-[#8A9A86] text-white rounded-xl hover:bg-[#7A8A76] transition text-sm font-medium disabled:opacity-50"
-            >
-              <FaSave /> {loading ? 'Сохранение...' : 'Сохранить изменения'}
-            </button>
           </form>
         </div>
 
-        {/* Смена пароля */}
-        <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
-          <h3 className="text-lg font-semibold text-[#1C1C1C] mb-4 flex items-center gap-2">
-            <FaKey className="text-[#8A9A86]" />
-            Безопасность
-          </h3>
+        {/* --- КАРТОЧКА: БЕЗОПАСНОСТЬ --- */}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 dark:border-gray-700 overflow-hidden transition-colors">
+          <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50">
+            <h3 className="text-lg font-semibold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
+              <FaKey className="text-[#8A9A86]" /> Безопасность
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Обновите пароль для защиты аккаунта</p>
+          </div>
 
-          <form onSubmit={handleChangePassword} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Старый пароль</label>
-              <div className="relative">
-                <input
-                  type={showOldPassword ? 'text' : 'password'}
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition pr-12"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowOldPassword(!showOldPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showOldPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
+          <form onSubmit={handleChangePassword}>
+            <div className="p-6 space-y-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Старый пароль</label>
+                <div className="relative">
+                  <input
+                    type={showOldPassword ? 'text' : 'password'}
+                    value={oldPassword}
+                    onChange={(e) => setOldPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition pr-12"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowOldPassword(!showOldPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    {showOldPassword ? <FaEyeSlash /> : <FaEye />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  Новый пароль <span className="text-gray-400 text-xs">(минимум 6 символов)</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition pr-12"
+                    required
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    {showNewPassword ? <FaEyeSlash /> : <FaEye />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Подтверждение пароля</label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#8A9A86] focus:border-[#8A9A86] transition pr-12"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
-                Новый пароль <span className="text-gray-400 text-xs">(минимум 6 символов)</span>
-              </label>
-              <div className="relative">
-                <input
-                  type={showNewPassword ? 'text' : 'password'}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition pr-12"
-                  required
-                  minLength={6}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showNewPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
+            {/* Футер с кнопкой */}
+            <div className="px-6 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 flex justify-end">
+              <button
+                type="submit"
+                disabled={passwordLoading}
+                className="flex items-center gap-2 px-6 py-2.5 bg-white dark:bg-transparent border border-[#8A9A86] text-[#8A9A86] rounded-lg hover:bg-[#8A9A86] hover:text-white transition text-sm font-medium disabled:opacity-50"
+              >
+                <FaKey /> {passwordLoading ? 'Смена...' : 'Сменить пароль'}
+              </button>
             </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Подтверждение пароля</label>
-              <div className="relative">
-                <input
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition pr-12"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={passwordLoading}
-              className="flex items-center gap-2 px-6 py-2.5 bg-gray-800 text-white rounded-xl hover:bg-gray-700 transition text-sm font-medium disabled:opacity-50"
-            >
-              <FaKey /> {passwordLoading ? 'Смена...' : 'Сменить пароль'}
-            </button>
           </form>
         </div>
       </div>

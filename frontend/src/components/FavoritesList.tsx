@@ -12,7 +12,6 @@ const FavoritesList = () => {
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
   const [visibleItems, setVisibleItems] = useState(6)
 
-  // Блокировка прокрутки, пока открыта модалка
   useBodyScrollLock(Boolean(selectedProductId))
 
   const openModal = (productId: string) => {
@@ -39,7 +38,7 @@ const FavoritesList = () => {
   if (items.length === 0) {
     return (
       <div className="text-center py-12">
-        <FaHeart className="text-4xl text-gray-300 mx-auto mb-4" />
+        <FaHeart className="text-4xl text-gray-300 dark:text-gray-600 mx-auto mb-4" />
         <p className="text-gray-400 text-lg">У вас пока нет избранных товаров</p>
         <Link to="/catalog" className="text-[#8A9A86] hover:underline mt-2 inline-block font-medium">
           Перейти в каталог
@@ -57,9 +56,9 @@ const FavoritesList = () => {
           <div
             key={item.id}
             onClick={() => openModal(item.product_id)}
-            className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-5 cursor-pointer flex flex-col border border-gray-100"
+            className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-5 cursor-pointer flex flex-col border border-gray-100 dark:border-gray-700"
           >
-            <div className="aspect-square bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden">
+            <div className="aspect-square bg-gray-50 dark:bg-gray-900 rounded-xl flex items-center justify-center overflow-hidden">
               {item.image ? (
                 <img 
                   src={assetUrl(item.image, ASSET_ORIGINS.products)} 
@@ -68,10 +67,10 @@ const FavoritesList = () => {
                   loading="lazy"
                 />
               ) : (
-                <FaLeaf className="text-gray-300 text-5xl" />
+                <FaLeaf className="text-gray-300 dark:text-gray-600 text-5xl" />
               )}
             </div>
-            <h3 className="font-semibold text-[#1C1C1C] mt-3 truncate text-lg">{item.name}</h3>
+            <h3 className="font-semibold text-[#1C1C1C] dark:text-gray-100 mt-3 truncate text-lg">{item.name}</h3>
             <p className="text-[#8A9A86] font-bold text-xl">{item.price} {CURRENCY}</p>
             <button
               onClick={(e) => {

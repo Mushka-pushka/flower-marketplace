@@ -8,6 +8,7 @@ import Filters from '../components/catalog/Filters'
 import { useSearchParams } from 'react-router-dom'
 import { assetUrl } from '../api/session'
 import { ASSET_ORIGINS, CURRENCY } from '../constants'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 
 const SORT_VALUES: SortBy[] = ['relevance', 'price_asc', 'price_desc', 'rating', 'newest']
 const isSortBy = (v: string | null | undefined): v is SortBy =>
@@ -20,6 +21,9 @@ const Catalog = () => {
   const [error, setError] = useState('')
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
+
+  // Блокировка скролла, пока открыта модалка (хук используется и в ProductModal, но Catalog управляет состоянием)
+  useBodyScrollLock(Boolean(selectedProductId))
 
   const limit = 24
 
@@ -76,12 +80,10 @@ const Catalog = () => {
 
   const openModal = (productId: string) => {
     setSelectedProductId(productId)
-    document.body.style.overflow = 'hidden'
   }
 
   const closeModal = () => {
     setSelectedProductId(null)
-    document.body.style.overflow = 'auto'
   }
 
   const handleSearch = (query: string) => {
@@ -127,15 +129,14 @@ const Catalog = () => {
   }
 
   return (
-    <div className="animate-fade-in-up">
+    <div className="animate-fade-in-up px-4 sm:px-6 lg:px-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <h1 className="text-3xl font-bold text-[#1C1C1C]">Каталог цветов</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C] dark:text-gray-100">Каталог цветов</h1>
         <SearchBar key={q} onSearch={handleSearch} initialValue={q} />
       </div>
 
       <Filters
         onFilter={(filters) => {
-          // Приводим sortBy из Filters к нужному типу
           handleFilter({
             ...filters,
             sortBy: filters.sortBy as SortBy | undefined,
@@ -170,9 +171,9 @@ const Catalog = () => {
               <div
                 key={product.id}
                 onClick={() => openModal(product.id)}
-                className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-5 cursor-pointer h-full flex flex-col border border-gray-100"
+                className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 p-5 cursor-pointer h-full flex flex-col border border-gray-100 dark:border-gray-700"
               >
-                <div className="aspect-square bg-gray-50 rounded-xl mb-3 flex items-center justify-center overflow-hidden">
+                <div className="aspect-square bg-gray-50 dark:bg-gray-900 rounded-xl mb-3 flex items-center justify-center overflow-hidden">
                   {product.images && product.images.length > 0 ? (
                     <img
                       src={assetUrl(product.images[0], ASSET_ORIGINS.products)}
@@ -181,10 +182,10 @@ const Catalog = () => {
                       loading="lazy"
                     />
                   ) : (
-                    <FaLeaf className="text-gray-300 text-5xl" />
+                    <FaLeaf className="text-gray-300 dark:text-gray-600 text-5xl" />
                   )}
                 </div>
-                <h3 className="font-semibold text-[#1C1C1C] truncate text-base">{product.name}</h3>
+                <h3 className="font-semibold text-[#1C1C1C] dark:text-gray-100 truncate text-base">{product.name}</h3>
                 {product.shop_name && (
                   <p className="text-xs text-gray-400 mt-1">
                     Магазин: {product.shop_name}
@@ -200,7 +201,7 @@ const Catalog = () => {
                 {product.tags && product.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-2">
                     {product.tags.slice(0, 3).map((tag) => (
-                      <span key={tag} className="bg-gray-50 text-[#1C1C1C] text-xs px-2 py-0.5 rounded-full border border-gray-200">
+                      <span key={tag} className="bg-gray-50 dark:bg-gray-700 text-[#1C1C1C] dark:text-gray-200 text-xs px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-600">
                         {tag}
                       </span>
                     ))}
@@ -216,18 +217,18 @@ const Catalog = () => {
               <button
                 onClick={() => goToPage(currentPage - 1)}
                 disabled={currentPage === 1}
-                className="px-4 py-2 border border-gray-200 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1"
+                className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1 text-[#1C1C1C] dark:text-gray-100"
               >
                 <FaChevronLeft className="text-sm" />
                 Назад
               </button>
-              <span className="px-4 py-2 text-[#1C1C1C] font-medium">
+              <span className="px-4 py-2 text-[#1C1C1C] dark:text-gray-100 font-medium">
                 {currentPage} / {totalPages}
               </span>
               <button
                 onClick={() => goToPage(currentPage + 1)}
                 disabled={currentPage === totalPages}
-                className="px-4 py-2 border border-gray-200 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1"
+                className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1 text-[#1C1C1C] dark:text-gray-100"
               >
                 Вперед
                 <FaChevronRight className="text-sm" />

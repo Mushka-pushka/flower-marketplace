@@ -16,7 +16,7 @@ type CartLine = ReturnType<typeof useCart>['items'][number]
 const inputClass =
   'w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]'
 const labelClass = 'block text-sm font-medium text-[#1C1C1C] mb-1.5'
-const cardClass = 'bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100'
+const cardClass = 'bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-6 border border-gray-100'
 
 const errorText = (err: unknown) =>
   (axios.isAxiosError(err) && (err.response?.data as { error?: string } | undefined)?.error) ||
@@ -60,7 +60,7 @@ const CheckoutPage = () => {
 
   if (!user) {
     return (
-      <div className="text-center py-16">
+      <div className="text-center py-16 px-4">
         <FaExclamationCircle className="text-5xl text-amber-500 mx-auto mb-4" />
         <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Войдите в аккаунт</h2>
         <p className="text-gray-400 mb-4">Чтобы оформить заказ, войдите в свой аккаунт</p>
@@ -71,7 +71,7 @@ const CheckoutPage = () => {
 
   if (checkoutItems.length === 0) {
     return (
-      <div className="text-center py-16">
+      <div className="text-center py-16 px-4">
         <FaShoppingCart className="text-5xl text-gray-300 mx-auto mb-4" />
         <h2 className="text-2xl font-bold text-[#1C1C1C] mb-2">Нечего оформлять</h2>
         <Link to="/catalog" className="text-[#8A9A86] hover:underline font-medium">Перейти в каталог</Link>
@@ -119,7 +119,6 @@ const CheckoutPage = () => {
       sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify(pending))
       navigate('/checkout/pay', { state: pending })
     } catch (err) {
-      // откатываем уже созданные заказы (отмена возможна, пока они pending)
       await Promise.allSettled(createdOrderIds.map((id) => cancelOrder(id)))
       setError(errorText(err))
     } finally {
@@ -128,16 +127,16 @@ const CheckoutPage = () => {
   }
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in-up">
-      <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+    <div className="max-w-3xl mx-auto animate-fade-in-up px-4 sm:px-6 lg:px-8">
+      <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
         <FaShoppingCart className="text-[#8A9A86]" />
         Оформление заказа
       </h1>
 
       {hasPending && (
-        <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-center justify-between gap-3">
+        <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <span>У вас есть неоплаченный заказ.</span>
-          <Link to="/checkout/pay" className="font-medium text-[#8A9A86] hover:underline">Продолжить оплату</Link>
+          <Link to="/checkout/pay" className="font-medium text-[#8A9A86] hover:underline whitespace-nowrap">Продолжить оплату</Link>
         </div>
       )}
 
@@ -175,7 +174,7 @@ const CheckoutPage = () => {
               <>
                 <input name="address" value={form.address} onChange={handleChange} required
                   placeholder="г. Гомель, ул. Советская, д. 10, кв. 25" className={inputClass} />
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input name="entrance" value={form.entrance} onChange={handleChange} placeholder="Подъезд" className={inputClass} />
                   <input name="floor" value={form.floor} onChange={handleChange} placeholder="Этаж" className={inputClass} />
                   <input name="intercom" value={form.intercom} onChange={handleChange} placeholder="Домофон" className={inputClass} />
@@ -218,8 +217,9 @@ const CheckoutPage = () => {
           </form>
         </div>
 
+        {/* Блок "Ваш заказ" — на мобильных будет внизу, на десктопе справа */}
         <div className="md:col-span-1">
-          <div className={`${cardClass} sticky top-4`}>
+          <div className={`${cardClass} md:sticky md:top-4`}>
             <h2 className="font-semibold text-[#1C1C1C] mb-4 flex items-center gap-2">
               <FaShoppingCart className="text-[#8A9A86]" /> Ваш заказ
             </h2>
@@ -228,9 +228,9 @@ const CheckoutPage = () => {
                 <div key={lines[0].shop_id}>
                   {groups.length > 1 && <p className="text-xs text-gray-400 mb-1">Заказ {idx + 1}</p>}
                   {lines.map((item) => (
-                    <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 pb-1.5">
-                      <span className="text-[#1C1C1C]">{item.name} × {item.quantity}</span>
-                      <span className="text-[#1C1C1C] font-medium">{item.price * item.quantity} {CURRENCY}</span>
+                    <div key={item.id} className="flex justify-between text-sm border-b border-gray-50 pb-1.5 gap-2">
+                      <span className="text-[#1C1C1C] truncate">{item.name} × {item.quantity}</span>
+                      <span className="text-[#1C1C1C] font-medium whitespace-nowrap">{item.price * item.quantity} {CURRENCY}</span>
                     </div>
                   ))}
                 </div>

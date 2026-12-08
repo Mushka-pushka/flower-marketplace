@@ -26,7 +26,6 @@ const Register = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value })
-    // Очищаем ошибку пароля при изменении
     if (e.target.name === 'password' || e.target.name === 'confirmPassword') {
       setPasswordError('')
     }
@@ -63,7 +62,6 @@ const Register = () => {
     setLoading(true)
 
     try {
-      // 1. Регистрируем
       await register({
         email: form.email,
         password: form.password,
@@ -73,15 +71,11 @@ const Register = () => {
         role: form.role,
       })
       
-      // 2. Сразу логиним (чтобы не заставлять вводить пароль снова)
       try {
         const res = await login(form.email, form.password)
         authLogin(res.user, res.access_token)
-        
-        // Если продавец — ведем в настройки магазина, иначе — на главную
         navigate(form.role === 'seller' ? '/profile?tab=shop' : '/', { replace: true })
       } catch {
-        // Если авто-логин упал (например, сеть), отправляем на форму входа с сообщением
         navigate('/login', { state: { message: 'Регистрация успешна! Войдите в аккаунт.' } })
       }
     } catch (err) {
@@ -91,59 +85,62 @@ const Register = () => {
     }
   }
 
+  const inputClass =
+    'w-full px-4 py-3 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition'
+
   return (
-    <div className="max-w-md mx-auto mt-16 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-8 animate-fade-in-up border border-gray-100">
-      <h2 className="text-3xl font-bold text-[#1C1C1C] text-center mb-2">Регистрация</h2>
+    <div className="max-w-md mx-auto mt-16 bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-8 animate-fade-in-up border border-gray-100 dark:border-gray-700 transition-colors">
+      <h2 className="text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 text-center mb-2">Регистрация</h2>
       <p className="text-center text-gray-400 text-sm mb-6">Создайте новый аккаунт</p>
 
       {error && (
-        <div className="bg-red-50 text-red-500 p-3 rounded-lg mb-4 text-sm border border-red-100">
+        <div className="bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 p-3 rounded-lg mb-4 text-sm border border-red-100 dark:border-red-800">
           {error}
         </div>
       )}
 
       {passwordError && (
-        <div className="bg-amber-50 text-amber-700 p-3 rounded-lg mb-4 text-sm border border-amber-200">
+        <div className="bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 p-3 rounded-lg mb-4 text-sm border border-amber-200 dark:border-amber-800">
           {passwordError}
         </div>
       )}
 
       <form onSubmit={handleSubmit}>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Имя *</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Имя *</label>
           <input
             type="text"
             name="first_name"
             value={form.first_name}
             onChange={handleChange}
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+            className={inputClass}
             required
           />
         </div>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Фамилия *</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Фамилия *</label>
           <input
             type="text"
             name="last_name"
             value={form.last_name}
             onChange={handleChange}
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+            className={inputClass}
             required
           />
         </div>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Email *</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Email *</label>
           <input
             type="email"
             name="email"
             value={form.email}
             onChange={handleChange}
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+            className={inputClass}
             required
           />
         </div>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">
             Пароль * <span className="text-gray-400 text-xs">(минимум 6 символов)</span>
           </label>
           <div className="relative">
@@ -152,63 +149,62 @@ const Register = () => {
               name="password"
               value={form.password}
               onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition pr-12"
+              className={`${inputClass} pr-12`}
               required
               minLength={6}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             >
               {showPassword ? <FaEyeSlash /> : <FaEye />}
             </button>
           </div>
         </div>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Подтвердите пароль *</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Подтвердите пароль *</label>
           <div className="relative">
             <input
               type={showConfirmPassword ? 'text' : 'password'}
               name="confirmPassword"
               value={form.confirmPassword}
               onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition pr-12"
+              className={`${inputClass} pr-12`}
               required
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             >
               {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
             </button>
           </div>
         </div>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Телефон</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Телефон</label>
           <input
             type="tel"
             name="phone"
             value={form.phone}
             onChange={handleChange}
             placeholder="+375 (29) 123-45-67"
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+            className={inputClass}
           />
         </div>
         <div className="mb-6">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Роль</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Роль</label>
           <select
             name="role"
             value={form.role}
             onChange={handleChange}
-            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white"
+            className={`${inputClass} bg-white dark:bg-gray-900`}
           >
             <option value="customer">Покупатель</option>
             <option value="seller">Продавец</option>
           </select>
           
-          {/* Пояснение для продавцов */}
           {form.role === 'seller' && (
             <p className="text-xs text-gray-400 mt-1.5">
               Магазин появится в каталоге после проверки администратором. Заявку можно отправить в настройках магазина.

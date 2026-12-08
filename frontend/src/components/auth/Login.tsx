@@ -15,7 +15,7 @@ const loginError = (err: unknown) => {
 }
 
 const inputClass =
-  'w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition'
+  'w-full px-4 py-3 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition'
 
 const Login = () => {
   const navigate = useNavigate()
@@ -47,25 +47,29 @@ const Login = () => {
   }
 
   return (
-    <div className="max-w-md mx-auto mt-16 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-8 animate-fade-in-up border border-gray-100">
-      <h2 className="text-3xl font-bold text-[#1C1C1C] text-center mb-2">Вход</h2>
+    <div className="max-w-md mx-auto mt-16 bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-8 animate-fade-in-up border border-gray-100 dark:border-gray-700 transition-colors">
+      <h2 className="text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 text-center mb-2">Вход</h2>
       <p className="text-center text-gray-400 text-sm mb-6">Войдите в свой аккаунт</p>
 
       {state?.message && (
-        <div className="bg-[#8A9A86]/10 text-[#5E6E5A] p-3 rounded-lg mb-4 text-sm flex items-center gap-2 border border-[#8A9A86]/30">
+        <div className="bg-[#8A9A86]/10 text-[#5E6E5A] dark:text-[#8A9A86] p-3 rounded-lg mb-4 text-sm flex items-center gap-2 border border-[#8A9A86]/30">
           <FaCheckCircle /> {state.message}
         </div>
       )}
-      {error && <div className="bg-red-50 text-red-500 p-3 rounded-lg mb-4 text-sm border border-red-100">{error}</div>}
+      {error && (
+        <div className="bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 p-3 rounded-lg mb-4 text-sm border border-red-100 dark:border-red-800">
+          {error}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="mb-4">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Email</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Email</label>
           <input type="email" autoComplete="email" value={email}
             onChange={(e) => setEmail(e.target.value)} className={inputClass} required />
         </div>
         <div className="mb-6">
-          <label className="block text-[#1C1C1C] text-sm font-medium mb-1">Пароль</label>
+          <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Пароль</label>
           <input type="password" autoComplete="current-password" value={password}
             onChange={(e) => setPassword(e.target.value)} className={inputClass} required />
         </div>

@@ -227,7 +227,7 @@ const SellerProductsPage = () => {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold text-[#1C1C1C] flex items-center gap-2">
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
           <FaLeaf className="text-[#8A9A86]" />
           Мои товары
         </h2>
@@ -242,24 +242,24 @@ const SellerProductsPage = () => {
       {products.length === 0 ? (
         <p className="text-gray-400 text-base">У вас пока нет товаров</p>
       ) : (
-        <div className="overflow-x-auto bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100">
+        <div className="overflow-x-auto bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-gray-100 dark:border-gray-700">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-100">
+            <thead className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-700">
               <tr>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Фото</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Название</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Категория</th>
-                <th className="text-right p-3 font-medium text-[#1C1C1C]">Цена</th>
-                <th className="text-center p-3 font-medium text-[#1C1C1C]">Остаток</th>
-                <th className="text-center p-3 font-medium text-[#1C1C1C]">Статус</th>
-                <th className="text-center p-3 font-medium text-[#1C1C1C]">Действия</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Фото</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Название</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Категория</th>
+                <th className="text-right p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Цена</th>
+                <th className="text-center p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Остаток</th>
+                <th className="text-center p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Статус</th>
+                <th className="text-center p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Действия</th>
               </tr>
             </thead>
             <tbody>
               {products.map((product) => (
-                <tr key={product.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
+                <tr key={product.id} className="border-b border-gray-50 dark:border-gray-700 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 transition">
                   <td className="p-3">
-                    <div className="w-12 h-12 bg-gray-50 rounded-lg flex items-center justify-center overflow-hidden">
+                    <div className="w-12 h-12 bg-gray-50 dark:bg-gray-900 rounded-lg flex items-center justify-center overflow-hidden">
                       {product.images && product.images.length > 0 ? (
                         <img 
                           src={assetUrl(product.images[0], ASSET_ORIGINS.products)} 
@@ -267,34 +267,34 @@ const SellerProductsPage = () => {
                           className="w-full h-full object-cover" 
                         />
                       ) : (
-                        <FaLeaf className="text-gray-300 text-2xl" />
+                        <FaLeaf className="text-gray-300 dark:text-gray-600 text-2xl" />
                       )}
                     </div>
                   </td>
                   <td className="p-3">
-                    <span className="font-medium text-[#1C1C1C]">{product.name}</span>
+                    <span className="font-medium text-[#1C1C1C] dark:text-gray-100">{product.name}</span>
                   </td>
-                  <td className="p-3 text-gray-600">{getCategoryName(product.category_id)}</td>
+                  <td className="p-3 text-gray-600 dark:text-gray-300">{getCategoryName(product.category_id)}</td>
                   <td className="p-3 text-right font-medium text-[#8A9A86]">{product.price} {CURRENCY}</td>
-                  <td className="p-3 text-center">{product.stock}</td>
+                  <td className="p-3 text-center text-[#1C1C1C] dark:text-gray-100">{product.stock}</td>
                   <td className="p-3 text-center">
                     {product.is_active ? (
-                      <span className="text-green-600 bg-green-50 px-2 py-1 rounded-full text-xs">Активен</span>
+                      <span className="text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-2 py-1 rounded-full text-xs">Активен</span>
                     ) : (
-                      <span className="text-red-600 bg-red-50 px-2 py-1 rounded-full text-xs">Неактивен</span>
+                      <span className="text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-2 py-1 rounded-full text-xs">Неактивен</span>
                     )}
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex justify-center gap-2">
                       <button
                         onClick={() => handleOpenEdit(product)}
-                        className="text-blue-500 hover:text-blue-700 transition"
+                        className="text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition"
                       >
                         <FaEdit />
                       </button>
                       <button
                         onClick={() => handleDelete(product.id)}
-                        className="text-red-500 hover:text-red-700 transition"
+                        className="text-red-500 hover:text-red-700 dark:hover:text-red-300 transition"
                       >
                         <FaTrash />
                       </button>
@@ -315,16 +315,16 @@ const SellerProductsPage = () => {
             onClick={() => setIsModalOpen(false)}
           >
             <div
-              className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-[0_8px_40px_rgba(0,0,0,0.08)] border border-gray-100 animate-fade-in-up"
+              className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-[0_8px_40px_rgba(0,0,0,0.08)] border border-gray-100 dark:border-gray-700 animate-fade-in-up"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100">
-                <h3 className="text-xl font-bold text-[#1C1C1C]">
+              <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">
+                <h3 className="text-xl font-bold text-[#1C1C1C] dark:text-gray-100">
                   {editingProduct ? 'Редактировать товар' : 'Добавить товар'}
                 </h3>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 text-2xl leading-none transition"
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition"
                 >
                   <FaTimes />
                 </button>
@@ -332,67 +332,67 @@ const SellerProductsPage = () => {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Название *</label>
+                  <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Название *</label>
                   <input
                     type="text"
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                    className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Описание</label>
+                  <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Описание</label>
                   <textarea
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                     rows={3}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition resize-none"
+                    className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition resize-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Цена ({CURRENCY}) *</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Цена ({CURRENCY}) *</label>
                     <input
                       type="number"
                       step="0.01"
                       value={form.price}
                       onChange={(e) => setForm({ ...form, price: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Старая цена</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Старая цена</label>
                     <input
                       type="number"
                       step="0.01"
                       value={form.old_price}
                       onChange={(e) => setForm({ ...form, old_price: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Количество *</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Количество *</label>
                     <input
                       type="number"
                       value={form.stock}
                       onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Категория *</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Категория *</label>
                     <select
                       value={form.category_id}
                       onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                       required
                     >
                       <option value="">Выберите категорию</option>
@@ -407,11 +407,11 @@ const SellerProductsPage = () => {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Единица</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Единица</label>
                     <select
                       value={form.unit}
                       onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                     >
                       <option value="букет">Букет</option>
                       <option value="шт">Штука</option>
@@ -419,35 +419,35 @@ const SellerProductsPage = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Упаковка</label>
+                    <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Упаковка</label>
                     <input
                       type="text"
                       value={form.packaging}
                       onChange={(e) => setForm({ ...form, packaging: e.target.value })}
                       placeholder="Крафт, плёнка..."
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition placeholder:text-gray-400 dark:placeholder:text-gray-500"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#1C1C1C] mb-1">Теги (через запятую)</label>
+                  <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">Теги (через запятую)</label>
                   <input
                     type="text"
                     value={form.tags}
                     onChange={(e) => setForm({ ...form, tags: e.target.value })}
                     placeholder="розы, романтика, свадьба"
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                    className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition placeholder:text-gray-400 dark:placeholder:text-gray-500"
                   />
                 </div>
 
                 {/* Фото товара */}
                 <div>
-                  <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                  <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                     Фото товара (до {MAX_IMAGES} шт., до {MAX_FILE_SIZE_MB} МБ)
                   </label>
                   {editingProduct && (
-                    <p className="text-xs text-amber-600 mb-2">
+                    <p className="text-xs text-amber-600 dark:text-amber-400 mb-2">
                       Новые фото заменят текущие.
                     </p>
                   )}
@@ -462,10 +462,10 @@ const SellerProductsPage = () => {
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                       disabled={selectedImages.length >= MAX_IMAGES}
                     />
-                    <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-[#8A9A86] transition bg-gray-50/50">
+                    <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-6 text-center hover:border-[#8A9A86] transition bg-gray-50/50 dark:bg-gray-900/50">
                       <div className="flex flex-col items-center gap-2">
-                        <FaImage className="text-3xl text-gray-400" />
-                        <span className="text-sm text-gray-500">
+                        <FaImage className="text-3xl text-gray-400 dark:text-gray-500" />
+                        <span className="text-sm text-gray-500 dark:text-gray-400">
                           {selectedImages.length >= MAX_IMAGES 
                             ? `Максимум ${MAX_IMAGES} фото загружено` 
                             : 'Нажмите или перетащите фото для загрузки'}
@@ -482,7 +482,7 @@ const SellerProductsPage = () => {
                     <div className="flex flex-wrap gap-3 mt-3">
                       {/* Существующие фото (если не выбраны новые) */}
                       {selectedImages.length === 0 && editingProduct?.images?.map((image, index) => (
-                        <div key={`existing-${index}`} className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-gray-200 group">
+                        <div key={`existing-${index}`} className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-gray-200 dark:border-gray-600 group">
                           <img 
                             src={assetUrl(image, ASSET_ORIGINS.products)} 
                             alt={`Фото ${index + 1}`} 
@@ -515,7 +515,7 @@ const SellerProductsPage = () => {
                 </div>
 
                 <div className="flex gap-4">
-                  <label className="flex items-center gap-2 text-sm text-[#1C1C1C]">
+                  <label className="flex items-center gap-2 text-sm text-[#1C1C1C] dark:text-gray-100">
                     <input
                       type="checkbox"
                       checked={form.is_active}
@@ -524,7 +524,7 @@ const SellerProductsPage = () => {
                     />
                     Активен (виден в каталоге)
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-[#1C1C1C]">
+                  <label className="flex items-center gap-2 text-sm text-[#1C1C1C] dark:text-gray-100">
                     <input
                       type="checkbox"
                       checked={form.is_featured}
@@ -535,11 +535,11 @@ const SellerProductsPage = () => {
                   </label>
                 </div>
 
-                <div className="flex gap-3 pt-4 border-t border-gray-100">
+                <div className="flex gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium"
+                    className="flex-1 px-4 py-2.5 border border-gray-200 dark:border-gray-600 text-[#1C1C1C] dark:text-gray-100 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition text-sm font-medium"
                   >
                     Отмена
                   </button>

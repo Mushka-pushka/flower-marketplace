@@ -28,10 +28,8 @@ const AdminCategoriesPage = () => {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // Блокировка скролла для модалки
   useBodyScrollLock(isModalOpen)
 
-  // Форма
   const [form, setForm] = useState({
     name: '',
     slug: '',
@@ -40,11 +38,10 @@ const AdminCategoriesPage = () => {
     sort_order: 0,
   })
 
-  // Загрузка категорий
   const fetchCategories = async () => {
     try {
       setLoading(true)
-      setCategories(await adminGetCategories()) // product_count
+      setCategories(await adminGetCategories())
     } catch {
       setCategories([])
     } finally {
@@ -56,7 +53,6 @@ const AdminCategoriesPage = () => {
     fetchCategories()
   }, [])
 
-  // Открытие модалки для создания
   const handleOpenCreate = () => {
     setEditingCategory(null)
     setForm({
@@ -69,7 +65,6 @@ const AdminCategoriesPage = () => {
     setIsModalOpen(true)
   }
 
-  // Открытие модалки для редактирования
   const handleOpenEdit = (category: Category) => {
     setEditingCategory(category)
     setForm({
@@ -82,14 +77,12 @@ const AdminCategoriesPage = () => {
     setIsModalOpen(true)
   }
 
-  // Генерация slug (только латиница)
   const generateSlug = (name: string) =>
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
 
-  // При создании slug обновляется, при редактировании — нет
   const handleNameChange = (name: string) =>
     setForm((prev) => ({
       ...prev,
@@ -97,7 +90,6 @@ const AdminCategoriesPage = () => {
       ...(editingCategory ? {} : { slug: generateSlug(name) }),
     }))
 
-  // Создание/обновление категории
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -106,7 +98,6 @@ const AdminCategoriesPage = () => {
       return
     }
 
-    // Валидация slug: только латиница, цифры и дефис
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(form.slug)) {
       toast.error('Slug: только латиница, цифры и дефис')
       return
@@ -137,7 +128,6 @@ const AdminCategoriesPage = () => {
     }
   }
 
-  // Удаление категории
   const handleDelete = async (category: Category) => {
     if (!confirm(`Удалить категорию "${category.name}"?`)) return
 
@@ -150,7 +140,6 @@ const AdminCategoriesPage = () => {
     }
   }
 
-  // Построение дерева категорий с уровнями вложенности
   const rows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const match = (c: Category) =>
@@ -170,7 +159,6 @@ const AdminCategoriesPage = () => {
     return result
   }, [categories, searchQuery])
 
-  // Поиск потомков для запрета циклов в списке родителей
   const descendantIds = (id: string): string[] =>
     categories
       .filter((c) => c.parent_id === id)
@@ -198,7 +186,7 @@ const AdminCategoriesPage = () => {
       {/* Заголовок */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-[#1C1C1C] flex items-center gap-2">
+          <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
             <FaFolderOpen className="text-[#8A9A86]" />
             Управление категориями
           </h2>
@@ -223,15 +211,15 @@ const AdminCategoriesPage = () => {
             placeholder="Поиск категорий..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C] text-sm"
+            className="w-full pl-9 pr-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 text-sm placeholder:text-gray-400 dark:placeholder:text-gray-500"
           />
         </div>
       </div>
 
       {/* Список категорий (дерево) */}
       {rows.length === 0 ? (
-        <div className="text-center py-12 bg-white rounded-xl border border-gray-100">
-          <FaFolder className="text-4xl text-gray-300 mx-auto mb-3" />
+        <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700">
+          <FaFolder className="text-4xl text-gray-300 dark:text-gray-600 mx-auto mb-3" />
           <p className="text-gray-400 text-lg">
             {searchQuery ? 'Категории не найдены' : 'Категорий пока нет'}
           </p>
@@ -240,16 +228,16 @@ const AdminCategoriesPage = () => {
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden border border-gray-100">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden border border-gray-100 dark:border-gray-700">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-100">
+            <thead className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-700">
               <tr>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Название</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Slug</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Товаров</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Порядок</th>
-                <th className="text-left p-3 font-medium text-[#1C1C1C]">Дата</th>
-                <th className="text-center p-3 font-medium text-[#1C1C1C]">Действия</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Название</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Slug</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Товаров</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Порядок</th>
+                <th className="text-left p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Дата</th>
+                <th className="text-center p-3 font-medium text-[#1C1C1C] dark:text-gray-100">Действия</th>
               </tr>
             </thead>
             <tbody>
@@ -261,16 +249,16 @@ const AdminCategoriesPage = () => {
                 return (
                   <tr
                     key={category.id}
-                    className="border-b border-gray-50 hover:bg-gray-50/50 transition"
+                    className="border-b border-gray-50 dark:border-gray-700 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 transition"
                   >
                     <td className="p-3" style={{ paddingLeft: `${depth * 20 + 12}px` }}>
                       <div className="flex items-center gap-2">
                         <FaFolder
                           className={`${
-                            subcategoriesCount > 0 ? 'text-[#8A9A86]' : 'text-gray-300'
+                            subcategoriesCount > 0 ? 'text-[#8A9A86]' : 'text-gray-300 dark:text-gray-600'
                           } text-sm`}
                         />
-                        <span className="font-medium text-[#1C1C1C]">{category.name}</span>
+                        <span className="font-medium text-[#1C1C1C] dark:text-gray-100">{category.name}</span>
                         {subcategoriesCount > 0 && (
                           <span className="text-xs text-gray-400 ml-1">
                             ({subcategoriesCount} подкатегорий)
@@ -278,11 +266,11 @@ const AdminCategoriesPage = () => {
                         )}
                       </div>
                     </td>
-                    <td className="p-3 text-gray-500 font-mono text-xs">{category.slug}</td>
-                    <td className="p-3 text-gray-500">
+                    <td className="p-3 text-gray-500 dark:text-gray-400 font-mono text-xs">{category.slug}</td>
+                    <td className="p-3 text-gray-500 dark:text-gray-400">
                       {category.product_count ?? 0} шт.
                     </td>
-                    <td className="p-3 text-gray-500">{category.sort_order}</td>
+                    <td className="p-3 text-gray-500 dark:text-gray-400">{category.sort_order}</td>
                     <td className="p-3 text-gray-400 text-xs">
                       {new Date(category.created_at).toLocaleDateString('ru-RU', {
                         day: '2-digit',
@@ -294,14 +282,14 @@ const AdminCategoriesPage = () => {
                       <div className="flex justify-center gap-2">
                         <button
                           onClick={() => handleOpenEdit(category)}
-                          className="text-blue-500 hover:text-blue-700 transition p-1"
+                          className="text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition p-1"
                           title="Редактировать"
                         >
                           <FaEdit />
                         </button>
                         <button
                           onClick={() => handleDelete(category)}
-                          className="text-red-500 hover:text-red-700 transition p-1"
+                          className="text-red-500 hover:text-red-700 dark:hover:text-red-300 transition p-1"
                           title="Удалить"
                         >
                           <FaTrash />
@@ -319,21 +307,21 @@ const AdminCategoriesPage = () => {
       {/* Модалка создания/редактирования */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-gray-100 animate-fade-in-up"
+            className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 shadow-[0_20px_60px_rgba(0,0,0,0.15)] border border-gray-100 dark:border-gray-700 animate-fade-in-up"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100">
-              <h3 className="text-xl font-bold text-[#1C1C1C] flex items-center gap-2">
+            <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">
+              <h3 className="text-xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
                 <FaFolder className="text-[#8A9A86]" />
                 {editingCategory ? 'Редактировать категорию' : 'Новая категория'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 text-2xl leading-none transition"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition"
               >
                 <FaTimes />
               </button>
@@ -341,28 +329,28 @@ const AdminCategoriesPage = () => {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                   Название *
                 </label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                   placeholder="Например: Розы"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                   Slug (URL) *
                 </label>
                 <input
                   type="text"
                   value={form.slug}
                   onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C] font-mono text-sm"
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition font-mono text-sm"
                   placeholder="Например: roses"
                   required
                 />
@@ -372,26 +360,26 @@ const AdminCategoriesPage = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                   Описание
                 </label>
                 <textarea
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   rows={3}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C] resize-none"
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition resize-none"
                   placeholder="Краткое описание категории"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                   Родительская категория
                 </label>
                 <select
                   value={form.parent_id}
                   onChange={(e) => setForm({ ...form, parent_id: e.target.value })}
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white text-[#1C1C1C]"
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                 >
                   <option value="">Нет (корневая категория)</option>
                   {parentOptions.map((cat) => (
@@ -403,7 +391,7 @@ const AdminCategoriesPage = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                   Порядок сортировки
                 </label>
                 <input
@@ -412,7 +400,7 @@ const AdminCategoriesPage = () => {
                   onChange={(e) =>
                     setForm({ ...form, sort_order: Number(e.target.value) })
                   }
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
+                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                   placeholder="0"
                 />
                 <p className="text-xs text-gray-400 mt-1">
@@ -420,11 +408,11 @@ const AdminCategoriesPage = () => {
                 </p>
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-gray-100">
+              <div className="flex gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium"
+                  className="flex-1 px-4 py-2.5 border border-gray-200 dark:border-gray-600 text-[#1C1C1C] dark:text-gray-100 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition text-sm font-medium"
                 >
                   Отмена
                 </button>

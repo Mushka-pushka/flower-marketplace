@@ -1,8 +1,7 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import {
   FaBox,
   FaHeart,
-  FaShoppingCart,
   FaCog,
   FaClipboardList,
   FaLeaf,
@@ -14,7 +13,6 @@ import {
   FaUser,
   FaStar,
 } from 'react-icons/fa'
-import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import OrdersPage from './OrdersPage'
 import FavoritesList from '../components/FavoritesList'
@@ -28,12 +26,10 @@ import AdminStatsPage from './AdminStatsPage'
 import AdminCategoriesPage from './AdminCategoriesPage'
 import ProfileSettings from './ProfileSettings'
 import SellerShopSettings from './SellerShopSettings'
-import { CURRENCY } from '../constants'
 
 type TabType =
   | 'orders'
   | 'favorites'
-  | 'cart'
   | 'settings'
   | 'shop'
   | 'seller-orders'
@@ -47,8 +43,7 @@ type TabType =
 
 const ProfilePage = () => {
   const { user } = useAuth()
-  const { items } = useCart()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
 
   const getTabs = () => {
     if (user?.role === 'seller') {
@@ -73,22 +68,16 @@ const ProfilePage = () => {
     }
 
     return [
-      { id: 'orders', label: 'Заказы', icon: <FaBox /> },
+      { id: 'orders', label: 'Мои заказы', icon: <FaBox /> },
       { id: 'favorites', label: 'Избранное', icon: <FaHeart /> },
-      { id: 'cart', label: `Корзина (${items.length})`, icon: <FaShoppingCart /> },
       { id: 'settings', label: 'Настройки', icon: <FaCog /> },
     ]
   }
 
   const tabs = getTabs()
 
-  // Вкладка из URL. Если её нет или она невалидна — первая вкладка роли.
   const requested = searchParams.get('tab')
   const activeTab = (tabs.find((t) => t.id === requested)?.id ?? tabs[0].id) as TabType
-
-  const selectTab = (id: TabType) => {
-    setSearchParams({ tab: id }, { replace: true })
-  }
 
   const renderContent = () => {
     switch (activeTab) {
@@ -96,32 +85,6 @@ const ProfilePage = () => {
         return <OrdersPage />
       case 'favorites':
         return <FavoritesList />
-      case 'cart':
-        return (
-          <div>
-            <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
-              <FaShoppingCart className="text-[#8A9A86]" />
-              Корзина
-            </h2>
-            {items.length === 0 ? (
-              <p className="text-gray-400 text-base">Корзина пуста</p>
-            ) : (
-              <>
-                {items.map((item) => (
-                  <div key={item.id} className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-[#1C1C1C]">{item.name}</span>
-                    <span className="text-[#8A9A86] font-medium">
-                      {item.quantity} × {item.price} {CURRENCY}
-                    </span>
-                  </div>
-                ))}
-                <Link to="/cart" className="text-[#8A9A86] hover:text-[#7A8A76] font-medium mt-4 inline-block transition">
-                  Перейти в корзину →
-                </Link>
-              </>
-            )}
-          </div>
-        )
       case 'settings':
         return <ProfileSettings />
       case 'shop':
@@ -148,32 +111,16 @@ const ProfilePage = () => {
   }
 
   const isCustomer = !user || user.role === 'customer'
+  const activeLabel = tabs.find((t) => t.id === activeTab)?.label ?? 'Личный кабинет'
 
   return (
-    <div className={`mx-auto animate-fade-in-up ${isCustomer ? 'max-w-4xl' : 'max-w-6xl'}`}>
-      <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+    <div className={`mx-auto animate-fade-in-up px-4 sm:px-6 lg:px-8 ${isCustomer ? 'max-w-4xl' : 'max-w-6xl'}`}>
+      <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-6 flex items-center gap-2">
         <FaUser className="text-[#8A9A86]" />
-        Личный кабинет
+        {activeLabel}
       </h1>
 
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-100 pb-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => selectTab(tab.id as TabType)}
-            className={`px-5 py-2.5 rounded-xl transition-all duration-300 font-medium flex items-center gap-2 text-sm ${
-              activeTab === tab.id
-                ? 'bg-[#8A9A86] text-white shadow-[0_4px_20px_rgba(138,154,134,0.3)]'
-                : 'text-[#1C1C1C] hover:bg-gray-50'
-            }`}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-6 border border-gray-100 dark:border-gray-700 transition-colors">
         {renderContent()}
       </div>
     </div>

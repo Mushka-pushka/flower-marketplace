@@ -23,7 +23,6 @@ const SellerShopSettings = () => {
         rating: number
     } | null>(null)
 
-    // Флаг: отправлена ли заявка (хранится локально, так как бэкенд не отдает статус "на проверке")
     const [verificationRequested, setVerificationRequested] = useState(() => {
         return localStorage.getItem('shop_verification_requested') === '1'
     })
@@ -35,7 +34,6 @@ const SellerShopSettings = () => {
                 setShopInfo(data)
                 setShopName(data.name)
                 
-                // Если магазин вдруг верифицировали, сбрасываем локальный флаг
                 if (data.is_verified) {
                     localStorage.removeItem('shop_verification_requested')
                     setVerificationRequested(false)
@@ -73,7 +71,6 @@ const SellerShopSettings = () => {
         }
     }
 
-    // Отправка магазина на верификацию
     const handleRequestVerification = async () => {
         if (!confirm('Отправить заявку на верификацию магазина? Администратор рассмотрит её в ближайшее время.')) {
             return
@@ -84,11 +81,9 @@ const SellerShopSettings = () => {
             await requestShopVerification()
             toast.success('Заявка отправлена! Ожидайте проверки администратором.')
             
-            // Сохраняем флаг, чтобы кнопка больше не появлялась
             localStorage.setItem('shop_verification_requested', '1')
             setVerificationRequested(true)
             
-            // Обновляем данные магазина (на случай, если бэкенд сразу изменил is_verified)
             const data = await getShopInfo()
             setShopInfo(data)
         } catch (error: any) {
@@ -105,31 +100,31 @@ const SellerShopSettings = () => {
 
     return (
         <div className="max-w-2xl mx-auto">
-            <h2 className="text-2xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-6 flex items-center gap-2">
                 <FaStore className="text-[#8A9A86]" />
                 Мой магазин
             </h2>
 
             {/* Статус верификации */}
-            <div className={`rounded-xl p-5 mb-6 border ${
+            <div className={`rounded-xl p-5 mb-6 border transition-colors ${
                 shopInfo?.is_verified
-                    ? 'bg-green-50 border-green-200'
-                    : 'bg-amber-50 border-amber-200'
+                    ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800'
+                    : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800'
             }`}>
                 <div className="flex items-start gap-3">
                     {shopInfo?.is_verified ? (
-                        <FaCheckCircle className="text-green-600 text-2xl flex-shrink-0 mt-0.5" />
+                        <FaCheckCircle className="text-green-600 dark:text-green-400 text-2xl flex-shrink-0 mt-0.5" />
                     ) : (
-                        <FaExclamationCircle className="text-amber-600 text-2xl flex-shrink-0 mt-0.5" />
+                        <FaExclamationCircle className="text-amber-600 dark:text-amber-400 text-2xl flex-shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1">
                         <h3 className={`font-semibold ${
-                            shopInfo?.is_verified ? 'text-green-800' : 'text-amber-800'
+                            shopInfo?.is_verified ? 'text-green-800 dark:text-green-300' : 'text-amber-800 dark:text-amber-300'
                         }`}>
                             {shopInfo?.is_verified ? 'Магазин верифицирован' : 'Магазин не верифицирован'}
                         </h3>
                         <p className={`text-sm mt-1 ${
-                            shopInfo?.is_verified ? 'text-green-700' : 'text-amber-700'
+                            shopInfo?.is_verified ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'
                         }`}>
                             {shopInfo?.is_verified
                                 ? 'Ваши товары отображаются в публичном каталоге.'
@@ -137,7 +132,6 @@ const SellerShopSettings = () => {
                             }
                         </p>
 
-                        {/* Показываем кнопку только если не верифицирован и заявка еще не отправлена */}
                         {!shopInfo?.is_verified && !verificationRequested && (
                             <button
                                 onClick={handleRequestVerification}
@@ -149,9 +143,8 @@ const SellerShopSettings = () => {
                             </button>
                         )}
 
-                        {/* Если заявка уже отправлена, показываем текст ожидания */}
                         {!shopInfo?.is_verified && verificationRequested && (
-                            <div className="mt-3 px-4 py-2 bg-amber-100 text-amber-800 rounded-xl text-sm font-medium inline-flex items-center gap-2">
+                            <div className="mt-3 px-4 py-2 bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 rounded-xl text-sm font-medium inline-flex items-center gap-2">
                                 <FaPaperPlane /> Заявка отправлена, ожидайте проверки
                             </div>
                         )}
@@ -159,17 +152,17 @@ const SellerShopSettings = () => {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100">
+            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 border border-gray-100 dark:border-gray-700">
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                        <label className="block text-sm font-medium text-[#1C1C1C] mb-1">
+                        <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
                             Название магазина
                         </label>
                         <input
                             type="text"
                             value={shopName}
                             onChange={(e) => setShopName(e.target.value)}
-                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-[#1C1C1C]"
+                            className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
                             placeholder="Введите название магазина"
                             maxLength={100}
                             required
@@ -189,15 +182,15 @@ const SellerShopSettings = () => {
                 </form>
 
                 {shopInfo && (
-                    <div className="mt-6 pt-6 border-t border-gray-100">
+                    <div className="mt-6 pt-6 border-t border-gray-100 dark:border-gray-700">
                         <div className="grid grid-cols-2 gap-4 text-sm">
                             <div>
                                 <span className="text-gray-400">ID магазина:</span>
-                                <p className="text-[#1C1C1C] font-medium">{shopInfo.id.slice(0, 8)}...</p>
+                                <p className="text-[#1C1C1C] dark:text-gray-100 font-medium">{shopInfo.id.slice(0, 8)}...</p>
                             </div>
                             <div>
                                 <span className="text-gray-400">Рейтинг:</span>
-                                <p className="text-[#1C1C1C] font-medium">{shopInfo.rating || 'Нет оценок'}</p>
+                                <p className="text-[#1C1C1C] dark:text-gray-100 font-medium">{shopInfo.rating || 'Нет оценок'}</p>
                             </div>
                         </div>
                     </div>

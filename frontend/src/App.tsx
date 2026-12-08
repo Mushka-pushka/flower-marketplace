@@ -4,6 +4,7 @@ import { CartProvider } from './context/CartContext'
 import { FavoritesProvider } from './context/FavoritesContext'
 import { useAuth } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
+import { ThemeProvider } from './context/ThemeContext'
 
 // Шапки
 import HeaderCustomer from './components/Header/HeaderCustomer'
@@ -53,7 +54,7 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen transition-colors">
       {renderHeader()}
 
       <main className="max-w-7xl mx-auto px-4 py-8">
@@ -114,13 +115,15 @@ function AppContent() {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <CartProvider>
-          <FavoritesProvider>
-            <AppContent />
-          </FavoritesProvider>
-        </CartProvider>
-      </AuthProvider>
+      <ThemeProvider> 
+        <AuthProvider>
+          <CartProvider>
+            <FavoritesProvider>
+              <AppContent />
+            </FavoritesProvider>
+          </CartProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   )
 }

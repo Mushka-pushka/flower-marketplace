@@ -20,7 +20,7 @@ import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useAuth } from '../context/AuthContext'
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
-import { assetUrl } from '../api/session' // или '../utils/assets' (зависит от вашей структуры)
+import { assetUrl } from '../api/session'
 import { ASSET_ORIGINS, CURRENCY } from '../constants'
 import { toast } from 'react-hot-toast'
 
@@ -43,10 +43,8 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
   const [quantity, setQuantity] = useState(1)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
 
-  // Блокировка прокрутки через счетчик (хук)
   useBodyScrollLock(Boolean(productId))
 
-  // Загружаем товар только при смене productId, а не при каждом изменении корзины
   useEffect(() => {
     if (!productId) return
     let cancelled = false
@@ -116,11 +114,11 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto relative shadow-[0_8px_40px_rgba(0,0,0,0.08)] animate-fade-in-up border border-gray-100"
+        className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-4xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto relative shadow-[0_8px_40px_rgba(0,0,0,0.08)] animate-fade-in-up border border-gray-100 dark:border-gray-700 transition-colors"
         onClick={(e) => e.stopPropagation()}
       >
         {showNotification && (
@@ -134,36 +132,31 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
         {authNotification && (
           <div className="sticky top-4 z-20 flex justify-center pointer-events-none">
             <div
-              className="bg-amber-50 text-amber-700 px-6 py-3 rounded-xl shadow-lg animate-bounce font-medium pointer-events-auto flex items-center gap-2 border border-amber-200 cursor-pointer"
+              className="bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-6 py-3 rounded-xl shadow-lg animate-bounce font-medium pointer-events-auto flex items-center gap-2 border border-amber-200 dark:border-amber-800 cursor-pointer"
               onClick={() => navigate('/login')}
             >
-              <FaExclamationCircle /> Войдите в аккаунт, чтобы добавить товар
+              <FaExclamationCircle /> Войдите в аккаунт
             </div>
           </div>
         )}
 
-        <div className="flex justify-between items-center p-5 border-b border-gray-100 sticky top-0 bg-white z-10 rounded-t-2xl">
-          <h2 className="text-2xl font-bold text-[#1C1C1C]">Детали товара</h2>
+        <div className="flex justify-between items-center p-4 sm:p-5 border-b border-gray-100 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10 rounded-t-2xl">
+          <h2 className="text-xl sm:text-2xl font-bold text-[#1C1C1C] dark:text-gray-100">Детали товара</h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-3xl leading-none transition"
+            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl sm:text-3xl leading-none transition"
           >
             <FaTimes />
           </button>
         </div>
 
-        <div className="p-6">
-          {loading && (
-            <div className="text-center py-12 text-gray-400">Загрузка...</div>
-          )}
-
-          {error && (
-            <div className="text-center py-12 text-red-500">{error}</div>
-          )}
+        <div className="p-4 sm:p-6">
+          {loading && <div className="text-center py-12 text-gray-400">Загрузка...</div>}
+          {error && <div className="text-center py-12 text-red-500">{error}</div>}
 
           {product && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="aspect-square bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden relative">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+              <div className="aspect-square bg-gray-50 dark:bg-gray-900 rounded-xl flex items-center justify-center overflow-hidden relative">
                 {product.images && product.images.length > 0 ? (
                   <>
                     <img 
@@ -178,7 +171,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                             e.stopPropagation()
                             setCurrentImageIndex((prev) => (prev > 0 ? prev - 1 : product.images!.length - 1))
                           }}
-                          className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white text-[#1C1C1C] rounded-full w-8 h-8 flex items-center justify-center shadow-lg transition"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-700 text-[#1C1C1C] dark:text-gray-100 rounded-full w-10 h-10 flex items-center justify-center shadow-lg transition text-xl"
                         >
                           ‹
                         </button>
@@ -187,7 +180,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                             e.stopPropagation()
                             setCurrentImageIndex((prev) => (prev < product.images!.length - 1 ? prev + 1 : 0))
                           }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white text-[#1C1C1C] rounded-full w-8 h-8 flex items-center justify-center shadow-lg transition"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-700 text-[#1C1C1C] dark:text-gray-100 rounded-full w-10 h-10 flex items-center justify-center shadow-lg transition text-xl"
                         >
                           ›
                         </button>
@@ -196,7 +189,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                             <span
                               key={index}
                               className={`w-2 h-2 rounded-full transition ${
-                                index === currentImageIndex ? 'bg-[#8A9A86]' : 'bg-white/60'
+                                index === currentImageIndex ? 'bg-[#8A9A86]' : 'bg-white/60 dark:bg-gray-500/60'
                               }`}
                             />
                           ))}
@@ -205,35 +198,35 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                     )}
                   </>
                 ) : (
-                  <FaLeaf className="text-gray-300 text-6xl" />
+                  <FaLeaf className="text-gray-300 dark:text-gray-600 text-6xl" />
                 )}
               </div>
 
               <div>
-                <h3 className="text-3xl font-bold text-[#1C1C1C]">{product.name}</h3>
+                <h3 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C] dark:text-gray-100">{product.name}</h3>
 
                 <div className="flex items-baseline gap-1 mt-2">
-                  <span className="text-4xl font-bold text-[#8A9A86]">{product.price}</span>
+                  <span className="text-3xl sm:text-4xl font-bold text-[#8A9A86]">{product.price}</span>
                   <span className="text-gray-400 text-sm font-medium">{CURRENCY}</span>
                 </div>
                 {product.old_price && (
                   <p className="text-gray-400 text-sm line-through">{product.old_price} {CURRENCY}</p>
                 )}
 
-                <p className="text-gray-600 mt-4 leading-relaxed">
+                <p className="text-gray-600 dark:text-gray-300 mt-4 leading-relaxed text-sm sm:text-base">
                   {product.description || 'Описание отсутствует'}
                 </p>
 
                 {product.shop_name && (
                   <p className="text-sm text-gray-400 mt-2">
-                    Магазин: <span className="font-medium text-[#1C1C1C]">{product.shop_name}</span>
+                    Магазин: <span className="font-medium text-[#1C1C1C] dark:text-gray-100">{product.shop_name}</span>
                   </p>
                 )}
 
                 {product.tags && product.tags.length > 0 && (
                   <div className="flex flex-wrap gap-2 mt-4">
                     {product.tags.map((tag) => (
-                      <span key={tag} className="bg-gray-50 text-[#1C1C1C] text-sm px-3 py-1 rounded-full border border-gray-200">
+                      <span key={tag} className="bg-gray-50 dark:bg-gray-700 text-[#1C1C1C] dark:text-gray-200 text-xs sm:text-sm px-3 py-1 rounded-full border border-gray-200 dark:border-gray-600">
                         #{tag}
                       </span>
                     ))}
@@ -241,24 +234,23 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                 )}
 
                 <div className="mt-6 space-y-3">
-                  {/* Блок выбора количества */}
-                  <div className="flex items-center gap-3 mb-4">
-                    <label className="text-sm font-medium text-[#1C1C1C]">Количество:</label>
+                  <div className="flex items-center gap-3 mb-4 flex-wrap">
+                    <label className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">Количество:</label>
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => setQuantity(Math.max(1, quantity - 1))}
                         disabled={quantity <= 1 || !inStock}
-                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-9 h-9 sm:w-8 sm:h-8 border border-gray-200 dark:border-gray-600 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <FaMinus className="text-xs" />
+                        <FaMinus className="text-xs text-[#1C1C1C] dark:text-gray-100" />
                       </button>
-                      <span className="w-10 text-center font-medium">{quantity}</span>
+                      <span className="w-10 text-center font-medium text-[#1C1C1C] dark:text-gray-100">{quantity}</span>
                       <button
                         onClick={() => setQuantity(Math.min(maxQty, quantity + 1))}
                         disabled={quantity >= maxQty || !inStock}
-                        className="w-8 h-8 border border-gray-200 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-9 h-9 sm:w-8 sm:h-8 border border-gray-200 dark:border-gray-600 rounded-full hover:border-[#8A9A86] transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <FaPlus className="text-xs" />
+                        <FaPlus className="text-xs text-[#1C1C1C] dark:text-gray-100" />
                       </button>
                     </div>
                     {product.stock > 0 ? (
@@ -271,7 +263,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                   {isInCart ? (
                     <button
                       onClick={handleRemoveFromCart}
-                      className="w-full bg-red-50 text-red-600 border-2 border-red-200 py-3.5 rounded-xl hover:bg-red-100 transition flex items-center justify-center gap-2 text-base font-medium"
+                      className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border-2 border-red-200 dark:border-red-800 py-3.5 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/30 transition flex items-center justify-center gap-2 text-sm sm:text-base font-medium"
                     >
                       <FaTrash /> Удалить из корзины
                     </button>
@@ -279,7 +271,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                     <button
                       onClick={handleAddToCart}
                       disabled={!inStock}
-                      className="w-full bg-[#8A9A86] text-white py-3.5 rounded-xl hover:bg-[#7A8A76] transition flex items-center justify-center gap-2 text-base font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full bg-[#8A9A86] text-white py-3.5 rounded-xl hover:bg-[#7A8A76] transition flex items-center justify-center gap-2 text-sm sm:text-base font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FaShoppingCart /> Добавить в корзину
                     </button>
@@ -287,10 +279,10 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
 
                   <button
                     onClick={handleToggleFavorite}
-                    className={`w-full py-3.5 rounded-xl text-base font-medium transition border-2 flex items-center justify-center gap-2 ${
+                    className={`w-full py-3.5 rounded-xl text-sm sm:text-base font-medium transition border-2 flex items-center justify-center gap-2 ${
                       isFavorite(product.id)
-                        ? 'bg-gray-50 border-[#8A9A86] text-[#8A9A86]'
-                        : 'border-gray-200 text-[#1C1C1C] hover:border-[#8A9A86] hover:bg-gray-50'
+                        ? 'bg-gray-50 dark:bg-gray-700 border-[#8A9A86] text-[#8A9A86]'
+                        : 'border-gray-200 dark:border-gray-600 text-[#1C1C1C] dark:text-gray-100 hover:border-[#8A9A86] hover:bg-gray-50 dark:hover:bg-gray-700'
                     }`}
                   >
                     {isFavorite(product.id) ? (
@@ -305,7 +297,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
                   </button>
                 </div>
 
-                <div className="mt-6 border-t border-gray-100 pt-4">
+                <div className="mt-6 border-t border-gray-100 dark:border-gray-700 pt-4">
                   <Reviews productId={product.id} />
                 </div>
               </div>

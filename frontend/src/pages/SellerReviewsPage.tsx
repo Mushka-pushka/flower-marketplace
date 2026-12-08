@@ -115,7 +115,7 @@ const SellerReviewsPage = () => {
             {star <= rating ? (
               <FaStar className="text-[#8A9A86] text-sm" />
             ) : (
-              <FaRegStar className="text-gray-300 text-sm" />
+              <FaRegStar className="text-gray-300 dark:text-gray-600 text-sm" />
             )}
           </span>
         ))}
@@ -144,7 +144,7 @@ const SellerReviewsPage = () => {
   if (reviews.length === 0 && total === 0) {
     return (
       <div>
-        <h2 className="text-2xl font-bold text-[#1C1C1C] mb-4 flex items-center gap-2">
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 mb-4 flex items-center gap-2">
           <FaStar className="text-[#8A9A86]" />
           Отзывы покупателей
         </h2>
@@ -158,7 +158,7 @@ const SellerReviewsPage = () => {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold text-[#1C1C1C] flex items-center gap-2">
+        <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
           <FaStar className="text-[#8A9A86]" />
           Отзывы покупателей
           <span className="text-sm text-gray-400 font-normal ml-2">
@@ -170,38 +170,38 @@ const SellerReviewsPage = () => {
       {/* Статистика */}
       {reviews.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-          <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <FaStar className="text-[#8A9A86] text-lg" />
-              <p className="text-2xl font-bold text-[#1C1C1C]">
+              <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100">
                 {(reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)}
               </p>
             </div>
             <p className="text-sm text-gray-400">Средний рейтинг</p>
           </div>
           
-          <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <FaRegStar className="text-[#8A9A86] text-lg" />
-              <p className="text-2xl font-bold text-[#1C1C1C]">{total}</p>
+              <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100">{total}</p>
             </div>
             <p className="text-sm text-gray-400">Всего отзывов</p>
           </div>
           
-          <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <FaStar className="text-green-500 text-lg" />
-              <p className="text-2xl font-bold text-[#1C1C1C]">
+              <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100">
                 {reviews.filter(r => r.rating >= 4).length}
               </p>
             </div>
             <p className="text-sm text-gray-400">Положительных (4-5★)</p>
           </div>
           
-          <div className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <FaReply className="text-[#8A9A86] text-lg" />
-              <p className="text-2xl font-bold text-[#1C1C1C]">
+              <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100">
                 {reviews.filter(r => r.reply).length}
               </p>
             </div>
@@ -221,11 +221,11 @@ const SellerReviewsPage = () => {
           return (
             <div
               key={review.id}
-              className="bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-all"
+              className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-all"
             >
               <div className="flex items-start gap-4">
                 {/* Аватар */}
-                <div className="w-10 h-10 rounded-full bg-[#8A9A86]/10 flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#8A9A86]/10 dark:bg-[#8A9A86]/20 flex items-center justify-center flex-shrink-0">
                   {review.user_avatar ? (
                     <img
                       src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)}
@@ -241,7 +241,7 @@ const SellerReviewsPage = () => {
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <span className="font-medium text-[#1C1C1C]">
+                    <span className="font-medium text-[#1C1C1C] dark:text-gray-100">
                       {review.user_name || 'Пользователь'}
                     </span>
                     {renderStars(review.rating)}
@@ -254,7 +254,7 @@ const SellerReviewsPage = () => {
                     </span>
                   </div>
 
-                  <p className="text-gray-600 mt-1">{review.comment}</p>
+                  <p className="text-gray-600 dark:text-gray-300 mt-1">{review.comment}</p>
 
                   <button
                     onClick={() => toggleExpand(review.id)}
@@ -266,7 +266,7 @@ const SellerReviewsPage = () => {
                   {isExpanded && (
                     <div className="mt-2">
                       <p className="text-sm text-gray-400">
-                        Товар: <span className="text-[#1C1C1C] font-medium">{review.product_name}</span>
+                        Товар: <span className="text-[#1C1C1C] dark:text-gray-100 font-medium">{review.product_name}</span>
                       </p>
                       <p className="text-sm text-gray-400">
                         ID отзыва: <span className="font-mono">{review.id.slice(0, 8)}</span>
@@ -276,7 +276,7 @@ const SellerReviewsPage = () => {
 
                   {/* Блок с ответом продавца */}
                   {hasReply && !isEditing && (
-                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50/50 rounded-r-lg p-3">
+                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50/50 dark:bg-gray-900/50 rounded-r-lg p-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-medium text-[#8A9A86]">Ваш ответ:</span>
@@ -290,19 +290,19 @@ const SellerReviewsPage = () => {
                               setEditingReply(review.id)
                               setEditReplyText(review.reply || '')
                             }}
-                            className="text-blue-500 hover:text-blue-700 text-xs transition"
+                            className="text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 text-xs transition"
                           >
                             <FaEdit />
                           </button>
                           <button
                             onClick={() => handleDeleteReply(review.id)}
-                            className="text-red-500 hover:text-red-700 text-xs transition"
+                            className="text-red-500 hover:text-red-700 dark:hover:text-red-300 text-xs transition"
                           >
                             <FaTrash />
                           </button>
                         </div>
                       </div>
-                      <p className="text-sm text-gray-700 mt-1">{review.reply}</p>
+                      <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">{review.reply}</p>
                       {review.reply_updated_at && review.reply_created_at !== review.reply_updated_at && (
                         <span className="text-[10px] text-gray-400">(отредактировано)</span>
                       )}
@@ -311,14 +311,14 @@ const SellerReviewsPage = () => {
 
                   {/* Форма редактирования ответа */}
                   {isEditing && (
-                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50 rounded-r-lg p-3">
+                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50 dark:bg-gray-900 rounded-r-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-medium text-[#8A9A86]">Редактировать ответ:</span>
                       </div>
                       <textarea
                         value={editReplyText}
                         onChange={(e) => setEditReplyText(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
+                        className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
                         rows={2}
                         placeholder="Введите ответ..."
                       />
@@ -336,7 +336,7 @@ const SellerReviewsPage = () => {
                             setEditingReply(null)
                             setEditReplyText('')
                           }}
-                          className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                          className="px-3 py-1 text-sm bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition"
                         >
                           Отмена
                         </button>
@@ -362,14 +362,14 @@ const SellerReviewsPage = () => {
 
                   {/* Форма добавления ответа */}
                   {isReplying && (
-                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50 rounded-r-lg p-3">
+                    <div className="mt-3 pl-4 border-l-2 border-[#8A9A86] bg-gray-50 dark:bg-gray-900 rounded-r-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-medium text-[#8A9A86]">Ваш ответ:</span>
                       </div>
                       <textarea
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
+                        className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition text-sm resize-none"
                         rows={2}
                         placeholder="Введите ответ на отзыв..."
                         autoFocus
@@ -388,7 +388,7 @@ const SellerReviewsPage = () => {
                             setReplyingTo(null)
                             setReplyText('')
                           }}
-                          className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                          className="px-3 py-1 text-sm bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition"
                         >
                           Отмена
                         </button>
@@ -408,17 +408,17 @@ const SellerReviewsPage = () => {
           <button
             onClick={() => setOffset(Math.max(0, offset - limit))}
             disabled={offset === 0}
-            className="px-4 py-2 border border-gray-200 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition text-sm"
+            className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition text-sm text-[#1C1C1C] dark:text-gray-100"
           >
             Назад
           </button>
-          <span className="px-4 py-2 text-[#1C1C1C] font-medium text-sm">
+          <span className="px-4 py-2 text-[#1C1C1C] dark:text-gray-100 font-medium text-sm">
             {Math.floor(offset / limit) + 1} / {Math.ceil(total / limit)}
           </span>
           <button
             onClick={() => setOffset(offset + limit)}
             disabled={offset + limit >= total}
-            className="px-4 py-2 border border-gray-200 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition text-sm"
+            className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-xl hover:border-[#8A9A86] disabled:opacity-50 disabled:cursor-not-allowed transition text-sm text-[#1C1C1C] dark:text-gray-100"
           >
             Вперед
           </button>
