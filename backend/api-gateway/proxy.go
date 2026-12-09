@@ -71,6 +71,10 @@ func newRouter(cfg *config) *http.ServeMux {
 	mount(mux, order, "/api/v1/orders", "/api/v1/analytics")
 	mount(mux, payment, "/api/v1/payments")
 
+	// Public static files: forwarded unchanged, GET only.
+	mux.Handle("GET /uploads/avatars/", auth)
+	mux.Handle("GET /uploads/products/", catalog)
+
 	// Everything else, including /api/v1/internal/*, is not exposed.
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
