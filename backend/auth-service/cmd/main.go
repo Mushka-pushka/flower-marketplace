@@ -167,7 +167,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/shop/request-verification", sellerOnly(adminHandler.RequestShopVerification))
 
 	// Static files (avatars) and Swagger UI.
-	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
+	mux.Handle("GET /uploads/", serveUploads("./uploads"))
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	return mux
