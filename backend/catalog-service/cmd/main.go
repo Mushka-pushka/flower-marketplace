@@ -85,7 +85,11 @@ func run() error {
 	autocompleteRepo := repository.NewAutocompleteRepository(db)
 	addressRepo := repository.NewAddressRepository(db)
 
-	images := storage.NewImageStorage(storage.NewLocalBlob(uploadsDir), uploadsURL)
+	blob, err := storage.NewBlobFromEnv(ctx, uploadsDir, "products/")
+	if err != nil {
+		return fmt.Errorf("image storage: %w", err)
+	}
+	images := storage.NewImageStorage(blob, uploadsURL)
 
 	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
 	mux := http.NewServeMux()
@@ -98,7 +102,7 @@ func run() error {
 		address:  handlers.NewAddressHandler(service.NewAddressService(addressRepo)),
 		review:   handlers.NewReviewHandler(service.NewReviewService(reviewRepo, productRepo)),
 	})
-	mux.Handle("GET "+uploadsURL, uploadsHandler())
+	mux.Handle("GET "+uploadsURL, storage.ServeHandler(blob, uploadsURL))
 	mux.HandleFunc("GET /health", healthHandler(db))
 	mux.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
 
@@ -238,31 +242,6 @@ func splitPattern(pattern string) (method, path string, ok bool) {
 		}
 	}
 	return "", pattern, false
-}
-
-// uploadsHandler serves product photos without directory listings.
-func uploadsHandler() http.Handler {
-	files := http.StripPrefix(uploadsURL, http.FileServer(noListingFS{http.Dir(uploadsDir)}))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		files.ServeHTTP(w, r)
-	})
-}
-
-// noListingFS hides directories so file names cannot be enumerated.
-type noListingFS struct{ fs http.FileSystem }
-
-func (n noListingFS) Open(name string) (http.File, error) {
-	file, err := n.fs.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	info, err := file.Stat()
-	if err != nil || info.IsDir() {
-		_ = file.Close()
-		return nil, os.ErrNotExist
-	}
-	return file, nil
 }
 
 func healthHandler(db *pgxpool.Pool) http.HandlerFunc {
