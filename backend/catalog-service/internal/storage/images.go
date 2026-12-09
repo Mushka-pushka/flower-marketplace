@@ -3,13 +3,13 @@ package storage
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -41,15 +41,15 @@ var allowedTypes = map[string]string{
 	"image/webp": ".webp",
 }
 
-// ImageStorage stores product photos on the local disk.
+// ImageStorage stores product photos in a Blob.
 type ImageStorage struct {
-	dir       string
+	blob      Blob
 	urlPrefix string
 }
 
-// NewImageStorage creates a storage writing into dir and exposing files under urlPrefix.
-func NewImageStorage(dir, urlPrefix string) *ImageStorage {
-	return &ImageStorage{dir: dir, urlPrefix: urlPrefix}
+// NewImageStorage creates a storage writing into blob and exposing files under urlPrefix.
+func NewImageStorage(blob Blob, urlPrefix string) *ImageStorage {
+	return &ImageStorage{blob: blob, urlPrefix: urlPrefix}
 }
 
 // Save validates and stores the files. The first file becomes the main photo.
@@ -61,13 +61,13 @@ func (s *ImageStorage) Save(productID uuid.UUID, files []*multipart.FileHeader, 
 	if len(files) > MaxImagesPerProduct {
 		return nil, ErrTooManyImages
 	}
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create upload dir: %w", err)
-	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 
 	images := make([]models.ProductImage, 0, len(files))
 	for i, header := range files {
-		url, err := s.saveOne(productID, header, i)
+		url, err := s.saveOne(ctx, productID, header, i)
 		if err != nil {
 			for _, img := range images {
 				s.Remove(img.ImageURL)
@@ -88,19 +88,21 @@ func (s *ImageStorage) Save(productID uuid.UUID, files []*multipart.FileHeader, 
 
 // Remove deletes stored files by their URLs. It is best-effort.
 func (s *ImageStorage) Remove(urls ...string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 	for _, url := range urls {
 		name, ok := strings.CutPrefix(url, s.urlPrefix)
 		if !ok {
 			continue
 		}
 		// filepath.Base prevents path traversal.
-		if err := os.Remove(filepath.Join(s.dir, filepath.Base(name))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := s.blob.Delete(ctx, filepath.Base(name)); err != nil {
 			slog.Warn("failed to remove image", "url", url, "error", err)
 		}
 	}
 }
 
-func (s *ImageStorage) saveOne(productID uuid.UUID, header *multipart.FileHeader, index int) (string, error) {
+func (s *ImageStorage) saveOne(ctx context.Context, productID uuid.UUID, header *multipart.FileHeader, index int) (string, error) {
 	if header.Size > MaxImageBytes {
 		return "", ErrImageTooLarge
 	}
@@ -118,26 +120,16 @@ func (s *ImageStorage) saveOne(productID uuid.UUID, header *multipart.FileHeader
 	}
 	head = head[:n]
 
-	ext, ok := allowedTypes[http.DetectContentType(head)]
+	contentType := http.DetectContentType(head)
+	ext, ok := allowedTypes[contentType]
 	if !ok {
 		return "", ErrUnsupportedImage
 	}
 
 	filename := fmt.Sprintf("%s-%d-%d%s", productID, time.Now().UnixNano(), index, ext)
-	path := filepath.Join(s.dir, filename)
-
-	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return "", fmt.Errorf("create image file: %w", err)
-	}
-	if _, err := io.Copy(dst, io.MultiReader(bytes.NewReader(head), src)); err != nil {
-		_ = dst.Close()
-		_ = os.Remove(path)
-		return "", fmt.Errorf("write image file: %w", err)
-	}
-	if err := dst.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("close image file: %w", err)
+	body := io.MultiReader(bytes.NewReader(head), src)
+	if err := s.blob.Put(ctx, filename, body, header.Size, contentType); err != nil {
+		return "", err
 	}
 	return s.urlPrefix + filename, nil
 }

@@ -85,7 +85,7 @@ func run() error {
 	autocompleteRepo := repository.NewAutocompleteRepository(db)
 	addressRepo := repository.NewAddressRepository(db)
 
-	images := storage.NewImageStorage(uploadsDir, uploadsURL)
+	images := storage.NewImageStorage(storage.NewLocalBlob(uploadsDir), uploadsURL)
 
 	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
 	mux := http.NewServeMux()
