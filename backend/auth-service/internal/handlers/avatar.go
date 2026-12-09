@@ -2,21 +2,22 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
 )
 
 const (
-	avatarDir       = "uploads/avatars"
 	avatarURLPrefix = "/uploads/avatars/"
 	maxAvatarBytes  = 5 << 20 // 5 MB
 )
@@ -31,9 +32,9 @@ var allowedImageTypes = map[string]string{
 	"image/webp": ".webp",
 }
 
-// saveAvatar stores the image on disk and returns its public URL.
-// The type is detected from the file content, never from client-provided metadata.
-func saveAvatar(src io.Reader, userID uuid.UUID) (string, error) {
+// saveAvatar stores the image via blob and returns its public URL.
+func saveAvatar(ctx context.Context, blob storage.Blob, src io.Reader, userID uuid.UUID) (string, error) {
+	// Читаем заголовок для определения MIME-типа
 	head := make([]byte, 512)
 	n, err := io.ReadFull(src, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
@@ -41,44 +42,36 @@ func saveAvatar(src io.Reader, userID uuid.UUID) (string, error) {
 	}
 	head = head[:n]
 
-	ext, ok := allowedImageTypes[http.DetectContentType(head)]
+	contentType := http.DetectContentType(head)
+	ext, ok := allowedImageTypes[contentType]
 	if !ok {
 		return "", errUnsupportedImage
 	}
 
-	if err := os.MkdirAll(avatarDir, 0o755); err != nil {
-		return "", fmt.Errorf("create upload dir: %w", err)
-	}
-
+	// Имя файла
 	filename := fmt.Sprintf("%s-%d%s", userID, time.Now().UnixNano(), ext)
-	path := filepath.Join(avatarDir, filename)
 
-	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return "", fmt.Errorf("create avatar file: %w", err)
-	}
+	// Собираем обратно тело файла (заголовок + остаток)
+	body := io.MultiReader(bytes.NewReader(head), src)
 
-	if _, err := io.Copy(dst, io.MultiReader(bytes.NewReader(head), src)); err != nil {
-		_ = dst.Close()
-		_ = os.Remove(path)
-		return "", fmt.Errorf("write avatar file: %w", err)
-	}
-	if err := dst.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("close avatar file: %w", err)
+	// Сохраняем в Blob (S3 или Local)
+	// Внимание: если используешь S3, функция Put должна принимать размер.
+	// Здесь мы передаем -1 (размер неизвестен), S3Blob должен уметь с этим работать.
+	if err := blob.Put(ctx, filename, body, -1, contentType); err != nil {
+		return "", fmt.Errorf("store avatar: %w", err)
 	}
 
 	return avatarURLPrefix + filename, nil
 }
 
 // removeAvatar deletes a previously stored avatar. It is best-effort.
-func removeAvatar(url string) {
+func removeAvatar(ctx context.Context, blob storage.Blob, url string) {
 	name, ok := strings.CutPrefix(url, avatarURLPrefix)
 	if !ok {
 		return
 	}
 	// filepath.Base prevents path traversal.
-	if err := os.Remove(filepath.Join(avatarDir, filepath.Base(name))); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("failed to remove old avatar", "error", err)
+	if err := blob.Delete(ctx, filepath.Base(name)); err != nil {
+		slog.Warn("failed to remove old avatar", "url", url, "error", err)
 	}
 }

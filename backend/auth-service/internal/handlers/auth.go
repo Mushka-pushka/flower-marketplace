@@ -8,16 +8,21 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
 )
 
 // AuthHandler serves registration, authentication and profile endpoints.
 type AuthHandler struct {
 	authService *service.AuthService
+	blob        storage.Blob
 }
 
 // NewAuthHandler creates a new AuthHandler.
-func NewAuthHandler(authService *service.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService *service.AuthService, blob storage.Blob) *AuthHandler {
+	return &AuthHandler{
+		authService: authService,
+		blob:        blob,
+	}
 }
 
 // Register godoc
@@ -268,7 +273,7 @@ func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	avatarURL, err := saveAvatar(file, userID)
+	avatarURL, err := saveAvatar(r.Context(), h.blob, file, userID)
 	if err != nil {
 		if errors.Is(err, errUnsupportedImage) {
 			respondError(w, http.StatusBadRequest, "avatar must be a JPEG, PNG, GIF or WebP image")
@@ -279,13 +284,13 @@ func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.authService.UpdateAvatar(r.Context(), userID, &avatarURL); err != nil {
-		removeAvatar(avatarURL)
+		removeAvatar(r.Context(), h.blob, avatarURL)
 		respondServiceError(w, r, err)
 		return
 	}
 
 	if user.AvatarURL != nil {
-		removeAvatar(*user.AvatarURL)
+		removeAvatar(r.Context(), h.blob, *user.AvatarURL)
 	}
 	user.AvatarURL = &avatarURL
 	slog.Info("avatar updated", "user_id", userID)

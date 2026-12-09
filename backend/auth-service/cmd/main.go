@@ -33,9 +33,13 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
 )
 
-const shutdownTimeout = 5 * time.Second
+const (
+	shutdownTimeout = 5 * time.Second
+	avatarURLPrefix = "/uploads/avatars/"
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -107,11 +111,18 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	adminRepo := repository.NewAdminRepository(db)
 	statsRepo := repository.NewAdminStatsRepository(db)
 
+	// Используем локальную папку для разработки. Для продакшена здесь будет S3/MinIO.
+	blob, err := storage.NewBlobFromEnv(context.Background(), "./uploads/avatars", "avatars/")
+	if err != nil {
+		slog.Error("failed to init avatar storage", "error", err)
+		os.Exit(1)
+	}
+
 	authService := service.NewAuthService(userRepo, cfg)
 	adminService := service.NewAdminService(adminRepo)
 	statsService := service.NewAdminStatsService(statsRepo)
 
-	authHandler := handlers.NewAuthHandler(authService)
+	authHandler := handlers.NewAuthHandler(authService, blob)
 	adminHandler := handlers.NewAdminHandler(adminService)
 	statsHandler := handlers.NewAdminStatsHandler(statsService)
 
@@ -166,8 +177,9 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	mux.HandleFunc("PUT /api/v1/admin/shop", sellerOnly(adminHandler.UpdateShopName))
 	mux.HandleFunc("POST /api/v1/admin/shop/request-verification", sellerOnly(adminHandler.RequestShopVerification))
 
-	// Static files (avatars) and Swagger UI.
-	mux.Handle("GET /uploads/", serveUploads("./uploads"))
+	mux.Handle("GET "+avatarURLPrefix, storage.ServeHandler(blob, avatarURLPrefix))
+
+	// Swagger UI.
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	return mux
@@ -189,33 +201,4 @@ func newLogger(level string) *slog.Logger {
 		l = slog.LevelInfo
 	}
 	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
-}
-
-// noListingFS hides directory listings of the wrapped file system.
-type noListingFS struct{ fs http.FileSystem }
-
-func (n noListingFS) Open(name string) (http.File, error) {
-	f, err := n.fs.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	if info.IsDir() {
-		_ = f.Close()
-		return nil, os.ErrNotExist
-	}
-	return f, nil
-}
-
-// serveUploads serves uploaded files without directory listing and with MIME sniffing disabled.
-func serveUploads(dir string) http.Handler {
-	files := http.StripPrefix("/uploads/", http.FileServer(noListingFS{http.Dir(dir)}))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		files.ServeHTTP(w, r)
-	})
 }
