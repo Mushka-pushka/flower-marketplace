@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   FaBox,
@@ -16,16 +17,18 @@ import {
 import { useAuth } from '../context/AuthContext'
 import OrdersPage from './OrdersPage'
 import FavoritesList from '../components/FavoritesList'
-import SellerOrdersPage from './SellerOrdersPage'
-import SellerProductsPage from './SellerProductsPage'
-import SellerAnalyticsPage from './SellerAnalyticsPage'
-import SellerReviewsPage from './SellerReviewsPage'
-import AdminSellersPage from './AdminSellersPage'
-import AdminUsersPage from './AdminUsersPage'
-import AdminStatsPage from './AdminStatsPage'
-import AdminCategoriesPage from './AdminCategoriesPage'
 import ProfileSettings from './ProfileSettings'
-import SellerShopSettings from './SellerShopSettings'
+
+// Ленивые страницы для продавца и админа: не попадают в основной чанк профиля.
+const SellerOrdersPage = lazy(() => import('./SellerOrdersPage'))
+const SellerProductsPage = lazy(() => import('./SellerProductsPage'))
+const SellerAnalyticsPage = lazy(() => import('./SellerAnalyticsPage'))
+const SellerReviewsPage = lazy(() => import('./SellerReviewsPage'))
+const SellerShopSettings = lazy(() => import('./SellerShopSettings'))
+const AdminSellersPage = lazy(() => import('./AdminSellersPage'))
+const AdminUsersPage = lazy(() => import('./AdminUsersPage'))
+const AdminStatsPage = lazy(() => import('./AdminStatsPage'))
+const AdminCategoriesPage = lazy(() => import('./AdminCategoriesPage'))
 
 type TabType =
   | 'orders'
@@ -121,7 +124,9 @@ const ProfilePage = () => {
       </h1>
 
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-6 border border-gray-100 dark:border-gray-700 transition-colors">
-        {renderContent()}
+        <Suspense fallback={<div className="text-center py-8 text-gray-400">Загрузка...</div>}>
+          {renderContent()}
+        </Suspense>
       </div>
     </div>
   )

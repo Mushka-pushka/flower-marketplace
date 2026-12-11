@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { CartProvider } from './context/CartContext'
@@ -11,16 +12,18 @@ import HeaderCustomer from './components/Header/HeaderCustomer'
 import HeaderSeller from './components/Header/HeaderSeller'
 import HeaderAdmin from './components/Header/HeaderAdmin'
 
-// Страницы
+// Страницы (Home и Login — обычные, нужны при первом открытии)
 import Home from './pages/Home'
-import Catalog from './pages/Catalog'
 import Login from './components/auth/Login'
-import Register from './components/auth/Register'
-import CartPage from './pages/CartPage'
-import ProfilePage from './pages/ProfilePage'
-import CheckoutPage from './pages/CheckoutPage'
-import CheckoutSuccess from './pages/CheckoutSuccess'
-import PaymentPage from './pages/PaymentPage'
+
+// Остальные — ленивые
+const Catalog = lazy(() => import('./pages/Catalog'))
+const Register = lazy(() => import('./components/auth/Register'))
+const CartPage = lazy(() => import('./pages/CartPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'))
+const CheckoutSuccess = lazy(() => import('./pages/CheckoutSuccess'))
+const PaymentPage = lazy(() => import('./pages/PaymentPage'))
 
 // Компоненты
 import FavoritesList from './components/FavoritesList'
@@ -58,55 +61,57 @@ function AppContent() {
       {renderHeader()}
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <Routes>
-          <Route path="/" element={renderHome()} />
-          <Route path="/catalog" element={<Catalog />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+        <Suspense fallback={<div className="py-16 text-center text-gray-400">Загрузка...</div>}>
+          <Routes>
+            <Route path="/" element={renderHome()} />
+            <Route path="/catalog" element={<Catalog />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
 
-          {/* Покупательские маршруты (только для customer) */}
-          <Route path="/cart" element={
-            <ProtectedRoute allowedRoles={['customer']}>
-              <CartPage />
-            </ProtectedRoute>
-          } />
-          
-          {/* Профиль доступен всем авторизованным */}
-          <Route path="/profile" element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          } />
+            {/* Покупательские маршруты (только для customer) */}
+            <Route path="/cart" element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CartPage />
+              </ProtectedRoute>
+            } />
 
-          <Route path="/checkout" element={
-            <ProtectedRoute allowedRoles={['customer']}>
-              <CheckoutPage />
-            </ProtectedRoute>
-          } />
-          <Route path="/checkout/pay" element={
-            <ProtectedRoute allowedRoles={['customer']}>
-              <PaymentPage />
-            </ProtectedRoute>
-          } />
-          <Route path="/checkout/success" element={
-            <ProtectedRoute allowedRoles={['customer']}>
-              <CheckoutSuccess />
-            </ProtectedRoute>
-          } />
-          <Route path="/favorites" element={
-            <ProtectedRoute allowedRoles={['customer']}>
-              <div className="max-w-4xl mx-auto">
-                <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
-                  <FaHeart className="text-[#8A9A86]" />
-                  Избранное
-                </h1>
-                <FavoritesList />
-              </div>
-            </ProtectedRoute>
-          } />
+            {/* Профиль доступен всем авторизованным */}
+            <Route path="/profile" element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            } />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="/checkout" element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CheckoutPage />
+              </ProtectedRoute>
+            } />
+            <Route path="/checkout/pay" element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <PaymentPage />
+              </ProtectedRoute>
+            } />
+            <Route path="/checkout/success" element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CheckoutSuccess />
+              </ProtectedRoute>
+            } />
+            <Route path="/favorites" element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <div className="max-w-4xl mx-auto">
+                  <h1 className="text-3xl font-bold text-[#1C1C1C] mb-6 flex items-center gap-2">
+                    <FaHeart className="text-[#8A9A86]" />
+                    Избранное
+                  </h1>
+                  <FavoritesList />
+                </div>
+              </ProtectedRoute>
+            } />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   )
@@ -115,7 +120,7 @@ function AppContent() {
 function App() {
   return (
     <BrowserRouter>
-      <ThemeProvider> 
+      <ThemeProvider>
         <AuthProvider>
           <CartProvider>
             <FavoritesProvider>
