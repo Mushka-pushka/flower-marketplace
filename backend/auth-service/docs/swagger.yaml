@@ -255,12 +255,14 @@ definitions:
       avatar_url:
         type: string
       created_at:
+        format: date-time
         type: string
       email:
         type: string
       first_name:
         type: string
       id:
+        format: uuid
         type: string
       is_active:
         type: boolean
@@ -271,8 +273,10 @@ definitions:
       role:
         type: string
       shop_id:
+        format: uuid
         type: string
       updated_at:
+        format: date-time
         type: string
     type: object
   models.UserDetails:
@@ -911,11 +915,42 @@ paths:
           description: Request Entity Too Large
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
+        "429":
+          description: Слишком много попыток входа
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handlers.ErrorResponse'
       summary: Вход в систему
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Отзывает сессию, к которой относится refresh-токен (выход на текущем
+        устройстве)
+      parameters:
+      - description: Refresh токен
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.RefreshRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: Выход из системы
       tags:
       - auth
   /auth/me:
