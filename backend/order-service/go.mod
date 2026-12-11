@@ -1,6 +1,6 @@
 module github.com/Mushka-pushka/flower-marketplace/backend/order-service
 
-go 1.25.0
+go 1.26.4
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.4.0

@@ -48,7 +48,7 @@ func Load() (*Config, error) {
 		DBUser:           getEnv("DB_USER", "flower_user"),
 		DBPassword:       os.Getenv("DB_PASSWORD"),
 		DBName:           getEnv("DB_NAME", "flower_marketplace"),
-		DBSSLMode:        getEnv("DB_SSLMODE", "disable"),
+		DBSSLMode:        os.Getenv("DB_SSLMODE"),
 		JWTSecret:        os.Getenv("JWT_SECRET"),
 		InternalAPIToken: os.Getenv("INTERNAL_API_TOKEN"),
 		ValkeyHost:       getEnv("VALKEY_HOST", "localhost"),
@@ -92,6 +92,9 @@ func (c *Config) validate() error {
 	}
 	if c.JWTSecret != "" && c.JWTSecret == c.InternalAPIToken {
 		errs = append(errs, errors.New("JWT_SECRET and INTERNAL_API_TOKEN must differ"))
+	}
+	if c.DBSSLMode == "" {
+		errs = append(errs, errors.New("DB_SSLMODE is required (for example disable, require or verify-full)"))
 	}
 	return errors.Join(errs...)
 }

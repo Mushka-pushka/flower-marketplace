@@ -52,13 +52,21 @@ func main() {
 }
 
 func run() error {
-	loadEnvFiles(".env", "../../.env")
+	// 1. Загружаем .env из ENV_FILE (или .env в текущей папке).
+	//    В K8s ENV_FILE не задан, файла нет — переменные придут из окружения.
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	loadEnvFiles(envFile)
 
+	// 2. Читаем конфигурацию.
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
 
+	// 3. Устанавливаем логгер (JSON) — только после загрузки конфига.
 	slog.SetDefault(newLogger(cfg.LogLevel))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -196,18 +204,18 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 
 // loadEnvFiles loads the given .env files in order. Missing files are ignored,
 // and variables that are already set are never overridden, so earlier files win.
+// No logging here: slog.SetDefault is called only after config.Load().
 func loadEnvFiles(paths ...string) {
 	for _, p := range paths {
-		if err := godotenv.Load(p); err == nil {
-			slog.Info("loaded env file", "path", p)
-		}
+		_ = godotenv.Load(p)
 	}
 }
 
+// newLogger returns a JSON logger with the given level.
 func newLogger(level string) *slog.Logger {
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(level)); err != nil {
 		l = slog.LevelInfo
 	}
-	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
 }

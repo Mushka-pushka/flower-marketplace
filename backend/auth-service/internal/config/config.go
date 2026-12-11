@@ -45,11 +45,11 @@ func Load() (*Config, error) {
 		DBUser:          getEnv("DB_USER", "flower_user"),
 		DBPassword:      os.Getenv("DB_PASSWORD"),
 		DBName:          getEnv("DB_NAME", "flower_marketplace"),
-		DBSSLMode:       getEnv("DB_SSLMODE", "disable"),
+		DBSSLMode:       os.Getenv("DB_SSLMODE"),
 		JWTSecret:       os.Getenv("JWT_SECRET"),
 		AccessTokenTTL:  accessTTL,
 		RefreshTokenTTL: refreshTTL,
-		RabbitMQURL:     getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+		RabbitMQURL:     os.Getenv("RABBITMQ_URL"),
 		ValkeyHost:      getEnv("VALKEY_HOST", "localhost"),
 		ValkeyPort:      getEnv("VALKEY_PORT", "6379"),
 		LogLevel:        getEnv("LOG_LEVEL", "info"),
@@ -74,13 +74,22 @@ func (c *Config) DatabaseURL() string {
 }
 
 func (c *Config) validate() error {
+	var errs []error
+
 	if c.DBPassword == "" {
-		return errors.New("DB_PASSWORD is required")
+		errs = append(errs, errors.New("DB_PASSWORD is required"))
 	}
 	if len(c.JWTSecret) < 32 {
-		return errors.New("JWT_SECRET is required and must be at least 32 characters long")
+		errs = append(errs, errors.New("JWT_SECRET is required and must be at least 32 characters long"))
 	}
-	return nil
+	if c.DBSSLMode == "" {
+		errs = append(errs, errors.New("DB_SSLMODE is required (for example disable, require or verify-full)"))
+	}
+	if u, err := url.Parse(c.RabbitMQURL); err != nil || (u.Scheme != "amqp" && u.Scheme != "amqps") || u.Host == "" {
+		errs = append(errs, errors.New("RABBITMQ_URL must be an amqp:// or amqps:// URL"))
+	}
+
+	return errors.Join(errs...)
 }
 
 func getEnv(key, defaultValue string) string {

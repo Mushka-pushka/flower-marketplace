@@ -9,7 +9,7 @@
 - **База данных:** PostgreSQL 16 (одна база `flower_marketplace`)
 - **Кэш:** Valkey (кэш результатов поиска, 5 минут)
 - **Брокер сообщений:** RabbitMQ
-- **Документация API:** Swagger у каждого сервиса и общий `openapi.yaml` для gateway
+- **Документация API:** Swagger у каждого сервиса (`/swagger/`)
 - **Тесты API:** коллекция Postman (E2E через gateway)
 
 ## Архитектура
@@ -74,7 +74,6 @@ npm run dev
 ## Документация API
 
 - Swagger каждого сервиса: `http://localhost:<порт сервиса>/swagger/index.html`
-- Общая спецификация gateway: `openapi.yaml`
 
 ## Тестирование
 

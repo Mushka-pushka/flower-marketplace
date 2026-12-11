@@ -51,8 +51,12 @@ func main() {
 }
 
 func run() error {
-	if err := godotenv.Load("../../.env"); err != nil {
-		slog.Info("no .env file found, using environment variables")
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	if err := godotenv.Load(envFile); err != nil {
+		slog.Info("no env file loaded, using the process environment", "file", envFile)
 	}
 	cfg, err := config.Load()
 	if err != nil {

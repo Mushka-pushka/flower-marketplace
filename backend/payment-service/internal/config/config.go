@@ -59,8 +59,8 @@ func Load() (*Config, error) {
 		DBUser:           getEnv("DB_USER", "flower_user"),
 		DBPassword:       os.Getenv("DB_PASSWORD"),
 		DBName:           getEnv("DB_NAME", "flower_marketplace"),
-		DBSSLMode:        getEnv("DB_SSLMODE", "disable"),
-		RabbitMQURL:      getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+		DBSSLMode:        os.Getenv("DB_SSLMODE"),
+		RabbitMQURL:      os.Getenv("RABBITMQ_URL"),
 		JWTSecret:        os.Getenv("JWT_SECRET"),
 		InternalAPIToken: os.Getenv("INTERNAL_API_TOKEN"),
 		OrderInternalURL: getEnv("ORDER_INTERNAL_URL", "http://localhost:8083/api/v1/internal"),
@@ -109,6 +109,12 @@ func (c *Config) validate() error {
 	}
 	if u, err := url.ParseRequestURI(c.OrderInternalURL); err != nil || u.Host == "" {
 		errs = append(errs, errors.New("ORDER_INTERNAL_URL must be a valid URL"))
+	}
+	if c.DBSSLMode == "" {
+		errs = append(errs, errors.New("DB_SSLMODE is required (for example disable, require or verify-full)"))
+	}
+	if u, err := url.Parse(c.RabbitMQURL); err != nil || (u.Scheme != "amqp" && u.Scheme != "amqps") || u.Host == "" {
+		errs = append(errs, errors.New("RABBITMQ_URL must be an amqp:// or amqps:// URL"))
 	}
 	return errors.Join(errs...)
 }
