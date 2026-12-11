@@ -4,8 +4,6 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -24,36 +22,17 @@ const (
 // PaymentWorker applies successful payments reported by the payment service to orders.
 type PaymentWorker struct {
 	orders *service.OrderService
-	ch     *amqp.Channel
+	url    string
 }
 
-// NewPaymentWorker creates a PaymentWorker consuming from the given channel.
-func NewPaymentWorker(orders *service.OrderService, ch *amqp.Channel) *PaymentWorker {
-	return &PaymentWorker{orders: orders, ch: ch}
+// NewPaymentWorker creates a PaymentWorker consuming from the given RabbitMQ URL.
+func NewPaymentWorker(orders *service.OrderService, url string) *PaymentWorker {
+	return &PaymentWorker{orders: orders, url: url}
 }
 
-// Run consumes payment events until ctx is cancelled or the channel closes.
+// Run consumes payment events until ctx is cancelled, reconnecting to RabbitMQ as needed.
 func (w *PaymentWorker) Run(ctx context.Context) error {
-	if err := w.ch.Qos(prefetchCount, 0, false); err != nil {
-		return fmt.Errorf("set qos: %w", err)
-	}
-	msgs, err := w.ch.Consume(messaging.QueuePaymentCompleted, "", false, false, false, false, nil)
-	if err != nil {
-		return fmt.Errorf("consume %s: %w", messaging.QueuePaymentCompleted, err)
-	}
-	slog.Info("payment worker started", "queue", messaging.QueuePaymentCompleted)
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case msg, ok := <-msgs:
-			if !ok {
-				return errors.New("payment consumer channel closed")
-			}
-			w.handle(ctx, msg)
-		}
-	}
+	return messaging.RunConsumer(ctx, w.url, messaging.QueuePaymentCompleted, prefetchCount, w.handle)
 }
 
 func (w *PaymentWorker) handle(ctx context.Context, msg amqp.Delivery) {

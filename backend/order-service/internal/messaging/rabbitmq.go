@@ -48,34 +48,95 @@ type OrderEvent struct {
 	Timestamp  int64   `json:"timestamp"`
 }
 
-// Publisher publishes JSON messages to queues. It is safe for concurrent use.
+// Publisher publishes JSON messages to queues. It owns its RabbitMQ connection and
+// reconnects on the next publish after a failure. It is safe for concurrent use.
 type Publisher struct {
-	mu sync.Mutex
-	ch *amqp.Channel
+	mu   sync.Mutex
+	url  string
+	conn *amqp.Connection
+	ch   *amqp.Channel
 }
 
-// NewPublisher creates a Publisher on the given channel.
-func NewPublisher(ch *amqp.Channel) *Publisher {
-	return &Publisher{ch: ch}
+// NewPublisher creates a Publisher. It connects on the first publish and reconnects after failures.
+func NewPublisher(url string) *Publisher {
+	return &Publisher{url: url}
 }
 
-// Publish sends the event to the queue as a persistent message.
+// connect opens a connection and a channel. The caller holds p.mu.
+func (p *Publisher) connect() error {
+	conn, err := dial(p.url)
+	if err != nil {
+		return fmt.Errorf("connect to RabbitMQ: %w", err)
+	}
+	ch, err := conn.Channel()
+	if err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("open publisher channel: %w", err)
+	}
+	if err := ch.Confirm(false); err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("enable publisher confirms: %w", err)
+	}
+	if err := DeclareQueues(ch); err != nil {
+		_ = conn.Close()
+		return err
+	}
+	p.conn, p.ch = conn, ch
+	return nil
+}
+
+func (p *Publisher) closeLocked() {
+	if p.conn != nil {
+		_ = p.conn.Close()
+	}
+	p.conn, p.ch = nil, nil
+}
+
+// Close closes the connection.
+func (p *Publisher) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closeLocked()
+}
+
+// Publish encodes the event as JSON and sends it to the queue.
 func (p *Publisher) Publish(ctx context.Context, queue string, event any) error {
 	body, err := json.Marshal(event)
 	if err != nil {
 		return fmt.Errorf("encode event: %w", err)
 	}
+	return p.PublishRaw(ctx, queue, body)
+}
 
+// PublishRaw sends a ready JSON body as a persistent message and waits for the broker's confirmation.
+func (p *Publisher) PublishRaw(ctx context.Context, queue string, body []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	err = p.ch.PublishWithContext(ctx, "", queue, false, false, amqp.Publishing{
+
+	if p.ch == nil || p.ch.IsClosed() {
+		p.closeLocked()
+		if err := p.connect(); err != nil {
+			return err
+		}
+	}
+
+	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, false, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
 		Timestamp:    time.Now(),
 		Body:         body,
 	})
 	if err != nil {
+		p.closeLocked()
 		return fmt.Errorf("publish to %s: %w", queue, err)
+	}
+	acked, err := confirmation.WaitContext(ctx)
+	if err != nil {
+		p.closeLocked()
+		return fmt.Errorf("confirm publish to %s: %w", queue, err)
+	}
+	if !acked {
+		return fmt.Errorf("publish to %s: broker rejected the message", queue)
 	}
 	return nil
 }

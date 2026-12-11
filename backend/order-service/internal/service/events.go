@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/messaging"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 )
 
 var statusLabels = map[string]string{
@@ -28,31 +29,29 @@ func sideEffectContext(ctx context.Context) (context.Context, context.CancelFunc
 	return context.WithTimeout(context.WithoutCancel(ctx), sideEffectTimeout)
 }
 
-func (s *OrderService) publishCreated(ctx context.Context, order *models.Order) {
-	s.publish(ctx, messaging.QueueOrderCreated, messaging.OrderEvent{
-		Event:      messaging.EventOrderCreated,
-		OrderID:    order.ID.String(),
-		CustomerID: order.CustomerID.String(),
-		Total:      order.TotalAmount,
-		Commission: order.Commission,
-		Status:     order.CurrentStatus,
-		Timestamp:  time.Now().Unix(),
-	})
+func createdEvent(order *models.Order) repository.OutboxMessage {
+	return repository.OutboxMessage{
+		Queue: messaging.QueueOrderCreated,
+		Event: messaging.OrderEvent{
+			Event:      messaging.EventOrderCreated,
+			OrderID:    order.ID.String(),
+			CustomerID: order.CustomerID.String(),
+			Total:      order.TotalAmount,
+			Commission: order.Commission,
+			Status:     order.CurrentStatus,
+			Timestamp:  time.Now().Unix(),
+		},
+	}
 }
 
-func (s *OrderService) publishCancelled(ctx context.Context, order *models.Order) {
-	s.publish(ctx, messaging.QueueOrderCancelled, messaging.OrderEvent{
-		Event:     messaging.EventOrderCancelled,
-		OrderID:   order.ID.String(),
-		Timestamp: time.Now().Unix(),
-	})
-}
-
-func (s *OrderService) publish(ctx context.Context, queue string, event any) {
-	ctx, cancel := sideEffectContext(ctx)
-	defer cancel()
-	if err := s.events.Publish(ctx, queue, event); err != nil {
-		slog.ErrorContext(ctx, "publish event", "queue", queue, "error", err)
+func cancelledEvent(orderID uuid.UUID) repository.OutboxMessage {
+	return repository.OutboxMessage{
+		Queue: messaging.QueueOrderCancelled,
+		Event: messaging.OrderEvent{
+			Event:     messaging.EventOrderCancelled,
+			OrderID:   orderID.String(),
+			Timestamp: time.Now().Unix(),
+		},
 	}
 }
 

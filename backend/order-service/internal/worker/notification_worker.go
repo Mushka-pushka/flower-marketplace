@@ -3,8 +3,6 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"log/slog"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -17,36 +15,17 @@ import (
 // NotificationWorker delivers queued email notifications.
 type NotificationWorker struct {
 	notifications *service.NotificationService
-	ch            *amqp.Channel
+	url           string
 }
 
-// NewNotificationWorker creates a NotificationWorker consuming from the given channel.
-func NewNotificationWorker(notifications *service.NotificationService, ch *amqp.Channel) *NotificationWorker {
-	return &NotificationWorker{notifications: notifications, ch: ch}
+// NewNotificationWorker creates a NotificationWorker consuming from the given RabbitMQ URL.
+func NewNotificationWorker(notifications *service.NotificationService, url string) *NotificationWorker {
+	return &NotificationWorker{notifications: notifications, url: url}
 }
 
-// Run consumes email notifications until ctx is cancelled or the channel closes.
+// Run consumes email notifications until ctx is cancelled, reconnecting to RabbitMQ as needed.
 func (w *NotificationWorker) Run(ctx context.Context) error {
-	if err := w.ch.Qos(prefetchCount, 0, false); err != nil {
-		return fmt.Errorf("set qos: %w", err)
-	}
-	msgs, err := w.ch.Consume(messaging.QueueEmail, "", false, false, false, false, nil)
-	if err != nil {
-		return fmt.Errorf("consume %s: %w", messaging.QueueEmail, err)
-	}
-	slog.Info("notification worker started", "queue", messaging.QueueEmail)
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case msg, ok := <-msgs:
-			if !ok {
-				return errors.New("notification consumer channel closed")
-			}
-			w.handle(ctx, msg)
-		}
-	}
+	return messaging.RunConsumer(ctx, w.url, messaging.QueueEmail, prefetchCount, w.handle)
 }
 
 func (w *NotificationWorker) handle(ctx context.Context, msg amqp.Delivery) {

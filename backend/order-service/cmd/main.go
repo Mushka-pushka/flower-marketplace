@@ -24,7 +24,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
-	amqp "github.com/rabbitmq/amqp091-go"
 	httpSwagger "github.com/swaggo/http-swagger"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/client"
@@ -70,37 +69,15 @@ func run() error {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
-	conn, err := amqp.Dial(cfg.RabbitMQURL)
-	if err != nil {
-		return fmt.Errorf("connect to RabbitMQ: %w", err)
-	}
-	defer conn.Close()
-
-	publishCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open publisher channel: %w", err)
-	}
-	defer publishCh.Close()
-	paymentCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open payment channel: %w", err)
-	}
-	defer paymentCh.Close()
-	notifyCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open notification channel: %w", err)
-	}
-	defer notifyCh.Close()
-
-	if err := messaging.DeclareQueues(publishCh); err != nil {
-		return err
-	}
-
 	orderRepo := repository.NewOrderRepository(db)
 	analyticsRepo := repository.NewAnalyticsRepository(db)
+	outboxRepo := repository.NewOutboxRepository(db)
 
 	catalog := client.NewCatalogClient(cfg.CatalogInternalURL, cfg.InternalAPIToken)
-	publisher := messaging.NewPublisher(publishCh)
+
+	// Создаем издателя (он ленивый, подключится при первой отправке).
+	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
 
 	orderService := service.NewOrderService(orderRepo, catalog, publisher, cfg.PlatformCommission)
 	analyticsService := service.NewAnalyticsService(analyticsRepo, orderRepo)
@@ -145,7 +122,7 @@ func run() error {
 	}
 
 	var wg sync.WaitGroup
-	workerErr := make(chan error, 3)
+	workerErr := make(chan error, 4)
 	startWorker := func(name string, run func(context.Context) error) {
 		wg.Add(1)
 		go func() {
@@ -155,11 +132,14 @@ func run() error {
 			}
 		}()
 	}
-	startWorker("payment worker", worker.NewPaymentWorker(orderService, paymentCh).Run)
-	startWorker("notification worker", worker.NewNotificationWorker(notificationService, notifyCh).Run)
+
+	// Запускаем воркеры (они переподключаются сами)
+	startWorker("payment worker", worker.NewPaymentWorker(orderService, cfg.RabbitMQURL).Run)
+	startWorker("notification worker", worker.NewNotificationWorker(notificationService, cfg.RabbitMQURL).Run)
 	startWorker("unpaid order sweeper", func(ctx context.Context) error {
 		return worker.RunUnpaidOrderSweeper(ctx, orderService, cfg.UnpaidOrderTTL, time.Minute)
 	})
+	startWorker("outbox relay", worker.NewOutboxRelay(outboxRepo, publisher).Run)
 
 	serverErr := make(chan error, 1)
 	go func() {
@@ -177,7 +157,7 @@ func run() error {
 	case runErr = <-workerErr:
 	}
 
-	stop() // stops the workers
+	stop()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/messaging"
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
 )
 
@@ -61,7 +62,7 @@ func (r *OrderRepository) ValidateCheckout(ctx context.Context, customerID, addr
 }
 
 // CreateOrder stores an order with its lines and the first status record in one transaction.
-func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, items []models.OrderItem, history *models.StatusHistory) error {
+func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, items []models.OrderItem, history *models.StatusHistory, events ...OutboxMessage) error {
 	return withTx(ctx, r.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO orders (id, customer_id, shop_id, delivery_address_id, payment_type_id,
@@ -88,7 +89,10 @@ func (r *OrderRepository) CreateOrder(ctx context.Context, order *models.Order, 
 			}
 		}
 
-		return insertStatusHistory(ctx, tx, history)
+		if err := insertStatusHistory(ctx, tx, history); err != nil {
+			return err
+		}
+		return addOutboxMessages(ctx, tx, events)
 	})
 }
 
@@ -172,7 +176,7 @@ func (r *OrderRepository) GetStatusHistory(ctx context.Context, orderID uuid.UUI
 // TransitionStatus moves an order to a new status and records it in the history, atomically.
 // It succeeds only if the current status is one of allowedFrom; otherwise it returns
 // ErrOrderNotFound or ErrStatusConflict.
-func (r *OrderRepository) TransitionStatus(ctx context.Context, orderID uuid.UUID, allowedFrom []string, to, changedBy, comment string) error {
+func (r *OrderRepository) TransitionStatus(ctx context.Context, orderID uuid.UUID, allowedFrom []string, to, changedBy, comment string, events ...OutboxMessage) error {
 	return withTx(ctx, r.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE orders SET current_status = $1, updated_at = NOW()
@@ -192,9 +196,12 @@ func (r *OrderRepository) TransitionStatus(ctx context.Context, orderID uuid.UUI
 			return ErrStatusConflict
 		}
 
-		return insertStatusHistory(ctx, tx, &models.StatusHistory{
+		if err := insertStatusHistory(ctx, tx, &models.StatusHistory{
 			ID: uuid.New(), OrderID: orderID, Status: to, ChangedBy: changedBy, Comment: comment,
-		})
+		}); err != nil {
+			return err
+		}
+		return addOutboxMessages(ctx, tx, events)
 	})
 }
 
@@ -400,6 +407,11 @@ func (r *OrderRepository) CancelUnpaidOrders(ctx context.Context, createdBefore 
 				ChangedBy: "system", Comment: "Заказ автоматически отменён: не оплачен вовремя",
 			})
 			if err != nil {
+				return err
+			}
+			if err := AddOutboxEvent(ctx, tx, messaging.QueueOrderCancelled, messaging.OrderEvent{
+				Event: messaging.EventOrderCancelled, OrderID: e.ID.String(), Timestamp: time.Now().Unix(),
+			}); err != nil {
 				return err
 			}
 		}

@@ -109,12 +109,11 @@ func (s *OrderService) CreateOrder(ctx context.Context, customerID uuid.UUID, re
 	history := &models.StatusHistory{
 		ID: uuid.New(), OrderID: orderID, Status: models.StatusPending, ChangedBy: "system", Comment: "Заказ создан",
 	}
-	if err := s.orders.CreateOrder(ctx, order, items, history); err != nil {
+	if err := s.orders.CreateOrder(ctx, order, items, history, createdEvent(order)); err != nil {
 		s.restoreStock(ctx, orderID, stock, "order was not saved")
 		return nil, fmt.Errorf("create order: %w", err)
 	}
 
-	s.publishCreated(ctx, order)
 	s.notifyCustomer(ctx, order.CustomerID, order.ID, models.StatusPending, "order_created")
 	return order, nil
 }
@@ -269,7 +268,7 @@ func (s *OrderService) CancelOrder(ctx context.Context, actor Actor, orderID uui
 		roleAdmin:    "Заказ отменён администратором",
 	}[role]
 
-	err = s.orders.TransitionStatus(ctx, orderID, models.CancellableStatuses(role), models.StatusCancelled, role, comment)
+	err = s.orders.TransitionStatus(ctx, orderID, models.CancellableStatuses(role), models.StatusCancelled, role, comment, cancelledEvent(orderID))
 	switch {
 	case errors.Is(err, repository.ErrOrderNotFound):
 		return notFound("order not found")
@@ -281,7 +280,6 @@ func (s *OrderService) CancelOrder(ctx context.Context, actor Actor, orderID uui
 
 	// Only the request that won the status transition gets here, so stock is restored once.
 	s.releaseStock(ctx, orderID)
-	s.publishCancelled(ctx, order)
 	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusCancelled, "order_status_changed")
 	return nil
 }
@@ -482,7 +480,6 @@ func (s *OrderService) CancelUnpaidOrders(ctx context.Context, ttl time.Duration
 	}
 	for _, e := range expired {
 		s.releaseStock(ctx, e.ID)
-		s.publishCancelled(ctx, &models.Order{ID: e.ID})
 		s.notifyCustomer(ctx, e.CustomerID, e.ID, models.StatusCancelled, "order_status_changed")
 	}
 	return len(expired), nil
