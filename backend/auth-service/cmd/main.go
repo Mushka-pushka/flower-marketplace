@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 	httpSwagger "github.com/swaggo/http-swagger"
 
 	_ "github.com/Mushka-pushka/flower-marketplace/backend/auth-service/docs"
@@ -31,6 +33,7 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/ratelimit"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
@@ -119,11 +122,15 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 		os.Exit(1)
 	}
 
+	// Подключаем Valkey для Rate Limit
+	valkey := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.ValkeyHost, cfg.ValkeyPort)})
+	loginLimiter := ratelimit.NewLoginLimiter(valkey, 15*time.Minute, 5, 20)
+
 	authService := service.NewAuthService(userRepo, tokenRepo, cfg)
 	adminService := service.NewAdminService(adminRepo)
 	statsService := service.NewAdminStatsService(statsRepo)
 
-	authHandler := handlers.NewAuthHandler(authService, blob)
+	authHandler := handlers.NewAuthHandler(authService, blob, loginLimiter)
 	adminHandler := handlers.NewAdminHandler(adminService)
 	statsHandler := handlers.NewAdminStatsHandler(statsService)
 
@@ -155,7 +162,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
 	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.RefreshToken)
-	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout) // <-- добавлено
+	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
 
 	// Authenticated endpoints (any role).
 	mux.HandleFunc("POST /api/v1/auth/validate", jwt(authHandler.ValidateToken))

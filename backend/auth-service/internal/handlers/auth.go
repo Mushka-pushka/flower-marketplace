@@ -3,10 +3,15 @@ package handlers
 import (
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/ratelimit"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
 )
@@ -15,13 +20,15 @@ import (
 type AuthHandler struct {
 	authService *service.AuthService
 	blob        storage.Blob
+	limiter     *ratelimit.LoginLimiter
 }
 
 // NewAuthHandler creates a new AuthHandler.
-func NewAuthHandler(authService *service.AuthService, blob storage.Blob) *AuthHandler {
+func NewAuthHandler(authService *service.AuthService, blob storage.Blob, limiter *ratelimit.LoginLimiter) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
 		blob:        blob,
+		limiter:     limiter,
 	}
 }
 
@@ -65,6 +72,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 // @Failure      401 {object} ErrorResponse "Неверный email или пароль"
 // @Failure      413 {object} ErrorResponse
 // @Failure      403 {object} ErrorResponse "Аккаунт заблокирован"
+// @Failure      429 {object} ErrorResponse "Слишком много попыток входа"
 // @Failure      500 {object} ErrorResponse
 // @Router       /auth/login [post]
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -73,11 +81,24 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ip := clientIP(r)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if wait, blocked := h.limiter.Blocked(r.Context(), ip, email); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+		respondError(w, http.StatusTooManyRequests, "too many login attempts, try again later")
+		return
+	}
+
 	user, accessToken, refreshToken, err := h.authService.Login(r.Context(), &req)
 	if err != nil {
+		if errors.Is(err, service.ErrInvalidCredentials) {
+			h.limiter.Fail(r.Context(), ip, email)
+		}
 		respondServiceError(w, r, err)
 		return
 	}
+	h.limiter.Reset(r.Context(), ip, email)
 
 	userResponse := user.ToResponse()
 	respondJSON(w, http.StatusOK, models.LoginResponse{
@@ -318,4 +339,19 @@ func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	slog.Info("avatar updated", "user_id", userID)
 
 	respondJSON(w, http.StatusOK, user.ToResponse())
+}
+
+// clientIP returns the client address set by the gateway in X-Forwarded-For.
+func clientIP(r *http.Request) string {
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		first, _, _ := strings.Cut(forwarded, ",")
+		if ip := strings.TrimSpace(first); ip != "" {
+			return ip
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
