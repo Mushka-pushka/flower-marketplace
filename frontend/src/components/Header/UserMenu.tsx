@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { FaCog, FaSignOutAlt, FaChevronDown, FaUser, FaSun, FaMoon } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -9,6 +9,7 @@ const UserMenu = () => {
   const { theme, toggleTheme } = useTheme()
   const [isOpen, setIsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -19,6 +20,12 @@ const UserMenu = () => {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  const handleLogout = async () => {
+    setIsOpen(false)
+    await logout()        
+    navigate('/')         
+  }
 
   if (!user) return null
 
@@ -35,7 +42,7 @@ const UserMenu = () => {
             <FaUser className="text-white text-sm" />
           )}
         </div>
-        <span className="hidden sm:block text-sm font-medium max-w-[100px] truncate">
+        <span className="hidden sm:block text-sm font-medium max-w-25 truncate">
           {user.first_name || 'Профиль'}
         </span>
         <FaChevronDown className={`text-xs transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -76,10 +83,7 @@ const UserMenu = () => {
             <FaCog className="text-[#8A9A86]" /> Настройки
           </Link>
           <button
-            onClick={() => {
-              setIsOpen(false)
-              logout()
-            }}
+            onClick={handleLogout}
             className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
           >
             <FaSignOutAlt /> Выйти

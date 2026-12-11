@@ -19,7 +19,7 @@ const client = axios.create({
   baseURL: API_BASE_URL,
 })
 
-const AUTH_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
+const AUTH_URLS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean }
 type ApiError = { error?: string; message?: string }
 

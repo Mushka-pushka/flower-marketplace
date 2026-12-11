@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   FaHome, FaBook, FaShoppingCart, FaSignOutAlt, FaLeaf,
   FaBars, FaTimes, FaHeart, FaBox, FaCog,
@@ -13,8 +13,16 @@ const HeaderCustomer = () => {
   const { user, logout } = useAuth()
   const { totalItems } = useCart()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const navigate = useNavigate()
 
   const closeMenu = () => setIsMenuOpen(false)
+
+  // Асинхронный выход: сначала запрос на сервер (отзыв токена), потом очистка и редирект
+  const handleLogout = async () => {
+    await logout()
+    closeMenu()
+    navigate('/') 
+  }
 
   const authBtn =
     'text-white/85 hover:text-white hover:bg-white/15 px-4 py-2.5 rounded-xl transition flex items-center gap-2.5 text-base font-medium'
@@ -22,7 +30,7 @@ const HeaderCustomer = () => {
   return (
     <header className="bg-[#6F8069] sticky top-0 z-40 shadow-[0_4px_20px_rgba(0,0,0,0.12)]">
       <div className="max-w-7xl mx-auto px-4 py-5 flex justify-between items-center">
-        <Link to="/" className="text-2xl font-bold text-white flex items-center gap-2 flex-shrink-0">
+        <Link to="/" className="text-2xl font-bold text-white flex items-center gap-2 shrink-0">
           <FaLeaf className="text-3xl" />
           <span>FlowMarket</span>
         </Link>
@@ -37,7 +45,7 @@ const HeaderCustomer = () => {
               <NavTab variant="dark" tab="orders" isDefault><FaBox /> Заказы</NavTab>
               <NavTab variant="dark" tab="favorites"><FaHeart /> Избранное</NavTab>
               <NavTab variant="dark" to="/cart" badge={totalItems}><FaShoppingCart /> Корзина</NavTab>
-              <UserMenu /> {/* <-- Добавлен UserMenu вместо кнопок */}
+              <UserMenu /> {/* <-- UserMenu сам внутри вызывает logout, там тоже нужно проверить асинхронность */}
             </>
           ) : (
             <>
@@ -68,10 +76,9 @@ const HeaderCustomer = () => {
               <NavTab variant="dark" tab="orders" isDefault onClick={closeMenu}><FaBox /> Заказы</NavTab>
               <NavTab variant="dark" tab="favorites" onClick={closeMenu}><FaHeart /> Избранное</NavTab>
               <NavTab variant="dark" to="/cart" badge={totalItems} onClick={closeMenu}><FaShoppingCart /> Корзина</NavTab>
-              {/* В мобильном меню можно оставить настройки и выход списком */}
               <NavTab variant="dark" tab="settings" onClick={closeMenu}><FaCog /> Настройки</NavTab>
               <button
-                onClick={() => { logout(); closeMenu() }}
+                onClick={handleLogout}
                 className={`${authBtn} w-full text-left`}
               >
                 <FaSignOutAlt /> Выйти

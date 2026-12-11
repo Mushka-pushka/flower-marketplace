@@ -1,5 +1,5 @@
 import client from './client'
-import { clearSession, saveTokens, saveUser } from './session'
+import { clearSession, getRefreshToken, saveTokens, saveUser } from './session'
 
 // Типы для ответов
 export interface User {
@@ -46,7 +46,18 @@ export const login = async (email: string, password: string): Promise<LoginRespo
 }
 
 // Выход
-export const logout = () => clearSession()
+export const logout = async () => {
+  const refreshToken = getRefreshToken()
+  try {
+    if (refreshToken) {
+      await client.post('/auth/logout', { refresh_token: refreshToken })
+    }
+  } catch {
+    // сессия всё равно очищается локально
+  } finally {
+    clearSession()
+  }
+}
 
 // Получение профиля
 export const getProfile = async (): Promise<User> => {
