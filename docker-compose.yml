@@ -15,7 +15,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./migrations:/docker-entrypoint-initdb.d
+      # строку с ./migrations:/docker-entrypoint-initdb.d мы убрали
     networks:
       - flower_network
     restart: unless-stopped
@@ -24,6 +24,18 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  migrate:
+    build: ./migrations
+    container_name: flower_migrate
+    environment:
+      GOOSE_DBSTRING: postgres://flower_user:flower_pass@postgres:5432/flower_marketplace?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - flower_network
+    restart: "no"
 
   valkey:
     image: valkey/valkey:7-alpine

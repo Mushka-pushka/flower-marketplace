@@ -1,3 +1,4 @@
+-- +goose Up
 -- Columns used by the services but missing from 001_init.sql.
 ALTER TABLE users   ADD COLUMN IF NOT EXISTS avatar_url VARCHAR(500);
 ALTER TABLE users   ADD COLUMN IF NOT EXISTS shop_id UUID REFERENCES shops(id) ON DELETE SET NULL;
