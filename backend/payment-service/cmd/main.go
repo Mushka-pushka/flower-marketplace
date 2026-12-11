@@ -24,7 +24,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
-	amqp "github.com/rabbitmq/amqp091-go"
 	httpSwagger "github.com/swaggo/http-swagger"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/client"
@@ -73,36 +72,14 @@ func run() error {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
-	conn, err := amqp.Dial(cfg.RabbitMQURL)
-	if err != nil {
-		return fmt.Errorf("connect to RabbitMQ: %w", err)
-	}
-	defer conn.Close()
-
-	publishCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open publisher channel: %w", err)
-	}
-	defer publishCh.Close()
-	createdCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open order.created channel: %w", err)
-	}
-	defer createdCh.Close()
-	cancelledCh, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open order.cancelled channel: %w", err)
-	}
-	defer cancelledCh.Close()
-
-	if err := messaging.DeclareQueues(publishCh); err != nil {
-		return err
-	}
+	// Создаем издателя (ленивый, подключается при первой отправке).
+	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
 
 	paymentRepo := repository.NewPaymentRepository(db)
 	orders := client.NewOrderClient(cfg.OrderInternalURL, cfg.InternalAPIToken)
 	gateway := provider.NewSandbox(cfg.SuccessRate, cfg.SandboxLatency)
-	paymentService := service.NewPaymentService(paymentRepo, orders, gateway, messaging.NewPublisher(publishCh), cfg.PaymentTTL)
+	paymentService := service.NewPaymentService(paymentRepo, orders, gateway, publisher, cfg.PaymentTTL)
 
 	paymentHandler := handlers.NewPaymentHandler(paymentService)
 	healthHandler := handlers.NewHealthHandler(db)
@@ -140,10 +117,10 @@ func run() error {
 		}()
 	}
 	startWorker("order.created consumer", func(ctx context.Context) error {
-		return worker.ConsumeOrderCreated(ctx, createdCh, paymentService)
+		return worker.ConsumeOrderCreated(ctx, cfg.RabbitMQURL, paymentService)
 	})
 	startWorker("order.cancelled consumer", func(ctx context.Context) error {
-		return worker.ConsumeOrderCancelled(ctx, cancelledCh, paymentService)
+		return worker.ConsumeOrderCancelled(ctx, cfg.RabbitMQURL, paymentService)
 	})
 	startWorker("maintenance", func(ctx context.Context) error {
 		return worker.RunMaintenance(ctx, paymentService, maintenanceInterval)

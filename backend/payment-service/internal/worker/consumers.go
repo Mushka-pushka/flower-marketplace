@@ -25,8 +25,8 @@ var errMalformed = errors.New("malformed event")
 type handler func(ctx context.Context, body []byte) error
 
 // ConsumeOrderCreated opens a pending payment for every new order.
-func ConsumeOrderCreated(ctx context.Context, ch *amqp.Channel, payments *service.PaymentService) error {
-	return consume(ctx, ch, messaging.QueueOrderCreated, func(ctx context.Context, body []byte) error {
+func ConsumeOrderCreated(ctx context.Context, url string, payments *service.PaymentService) error {
+	return consume(ctx, url, messaging.QueueOrderCreated, func(ctx context.Context, body []byte) error {
 		var event service.OrderCreatedEvent
 		if err := json.Unmarshal(body, &event); err != nil {
 			return fmt.Errorf("%w: %v", errMalformed, err)
@@ -36,8 +36,8 @@ func ConsumeOrderCreated(ctx context.Context, ch *amqp.Channel, payments *servic
 }
 
 // ConsumeOrderCancelled cancels or refunds the payment of a cancelled order.
-func ConsumeOrderCancelled(ctx context.Context, ch *amqp.Channel, payments *service.PaymentService) error {
-	return consume(ctx, ch, messaging.QueueOrderCancelled, func(ctx context.Context, body []byte) error {
+func ConsumeOrderCancelled(ctx context.Context, url string, payments *service.PaymentService) error {
+	return consume(ctx, url, messaging.QueueOrderCancelled, func(ctx context.Context, body []byte) error {
 		var event service.OrderCancelledEvent
 		if err := json.Unmarshal(body, &event); err != nil {
 			return fmt.Errorf("%w: %v", errMalformed, err)
@@ -60,27 +60,11 @@ func RunMaintenance(ctx context.Context, payments *service.PaymentService, every
 	}
 }
 
-func consume(ctx context.Context, ch *amqp.Channel, queue string, handle handler) error {
-	if err := ch.Qos(prefetchCount, 0, false); err != nil {
-		return fmt.Errorf("set qos: %w", err)
-	}
-	msgs, err := ch.Consume(queue, "", false, false, false, false, nil)
-	if err != nil {
-		return fmt.Errorf("consume %s: %w", queue, err)
-	}
-	slog.Info("consumer started", "queue", queue)
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case msg, ok := <-msgs:
-			if !ok {
-				return fmt.Errorf("consumer channel of %s closed", queue)
-			}
-			process(ctx, queue, msg, handle)
-		}
-	}
+// consume runs the consumer loop via messaging.RunConsumer, reconnecting on failure.
+func consume(ctx context.Context, url, queue string, handle handler) error {
+	return messaging.RunConsumer(ctx, url, queue, prefetchCount, func(ctx context.Context, msg amqp.Delivery) {
+		process(ctx, queue, msg, handle)
+	})
 }
 
 func process(ctx context.Context, queue string, msg amqp.Delivery, handle handler) {
