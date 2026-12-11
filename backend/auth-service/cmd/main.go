@@ -110,6 +110,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	userRepo := repository.NewUserRepository(db)
 	adminRepo := repository.NewAdminRepository(db)
 	statsRepo := repository.NewAdminStatsRepository(db)
+	tokenRepo := repository.NewRefreshTokenRepository(db)
 
 	// Используем локальную папку для разработки. Для продакшена здесь будет S3/MinIO.
 	blob, err := storage.NewBlobFromEnv(context.Background(), "./uploads/avatars", "avatars/")
@@ -118,7 +119,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 		os.Exit(1)
 	}
 
-	authService := service.NewAuthService(userRepo, cfg)
+	authService := service.NewAuthService(userRepo, tokenRepo, cfg)
 	adminService := service.NewAdminService(adminRepo)
 	statsService := service.NewAdminStatsService(statsRepo)
 
@@ -154,6 +155,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/register", authHandler.Register)
 	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.RefreshToken)
+	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout) // <-- добавлено
 
 	// Authenticated endpoints (any role).
 	mux.HandleFunc("POST /api/v1/auth/validate", jwt(authHandler.ValidateToken))

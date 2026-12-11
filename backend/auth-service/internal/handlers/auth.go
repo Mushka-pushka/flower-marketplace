@@ -122,6 +122,28 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Logout godoc
+// @Summary      Выход из системы
+// @Description  Отзывает сессию, к которой относится refresh-токен (выход на текущем устройстве)
+// @Tags         auth
+// @Accept       json
+// @Param        request body RefreshRequest true "Refresh токен"
+// @Success      204
+// @Failure      400 {object} ErrorResponse
+// @Failure      500 {object} ErrorResponse
+// @Router       /auth/logout [post]
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var req RefreshRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.authService.Logout(r.Context(), req.RefreshToken); err != nil {
+		respondServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // ValidateToken godoc
 // @Summary      Проверка JWT-токена
 // @Description  Проверяет access-токен и активность аккаунта, возвращает user_id и роль. Используется другими сервисами

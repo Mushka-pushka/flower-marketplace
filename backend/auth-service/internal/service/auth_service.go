@@ -27,6 +27,11 @@ const (
 
 	tokenTypeAccess  = "access"
 	tokenTypeRefresh = "refresh"
+
+	// refreshReuseGrace is the time window during which a reused refresh token
+	// is rejected without revoking the whole session. It prevents two browser tabs
+	// refreshing the token simultaneously from logging each other out.
+	refreshReuseGrace = 10 * time.Second
 )
 
 // Claims are the JWT claims issued by the auth service.
@@ -40,12 +45,13 @@ type Claims struct {
 // AuthService implements registration, authentication and profile management.
 type AuthService struct {
 	userRepo *repository.UserRepository
+	tokens   *repository.RefreshTokenRepository
 	cfg      *config.Config
 }
 
 // NewAuthService creates a new AuthService.
-func NewAuthService(userRepo *repository.UserRepository, cfg *config.Config) *AuthService {
-	return &AuthService{userRepo: userRepo, cfg: cfg}
+func NewAuthService(userRepo *repository.UserRepository, tokens *repository.RefreshTokenRepository, cfg *config.Config) *AuthService {
+	return &AuthService{userRepo: userRepo, tokens: tokens, cfg: cfg}
 }
 
 // AccessTokenTTL returns the lifetime of issued access tokens.
@@ -159,7 +165,13 @@ func (s *AuthService) Login(ctx context.Context, req *models.LoginRequest) (*mod
 		return nil, "", "", ErrAccountDisabled
 	}
 
-	accessToken, refreshToken, err := s.generateTokens(user)
+	// Best-effort cleanup of expired tokens for this user.
+	if err := s.tokens.DeleteExpiredForUser(ctx, user.ID); err != nil {
+		slog.Warn("failed to clean expired refresh tokens", "error", err)
+	}
+
+	// Start a new session with a new family ID.
+	accessToken, refreshToken, err := s.generateTokens(ctx, user, uuid.New())
 	if err != nil {
 		return nil, "", "", fmt.Errorf("generate tokens: %w", err)
 	}
@@ -176,6 +188,31 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 	if err != nil {
 		return "", "", err
 	}
+	tokenID, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return "", "", ErrInvalidToken
+	}
+
+	stored, err := s.tokens.Get(ctx, tokenID)
+	if err != nil {
+		if errors.Is(err, repository.ErrRefreshTokenNotFound) {
+			return "", "", ErrInvalidToken
+		}
+		return "", "", fmt.Errorf("find refresh token: %w", err)
+	}
+	if stored.UserID != userID || stored.RevokedAt != nil {
+		return "", "", ErrInvalidToken
+	}
+	if stored.UsedAt != nil {
+		// A rotated token presented again after the grace period means it leaked: end the session.
+		if time.Since(*stored.UsedAt) > refreshReuseGrace {
+			slog.Warn("refresh token reuse detected", "user_id", userID)
+			if err := s.tokens.RevokeFamily(ctx, stored.FamilyID); err != nil {
+				slog.Error("failed to revoke token family", "error", err)
+			}
+		}
+		return "", "", ErrInvalidToken
+	}
 
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
@@ -188,7 +225,41 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 		return "", "", ErrAccountDisabled
 	}
 
-	return s.generateTokens(user)
+	// Atomically mark used. If another concurrent request won, it fails here.
+	used, err := s.tokens.MarkUsed(ctx, tokenID)
+	if err != nil {
+		return "", "", fmt.Errorf("mark refresh token used: %w", err)
+	}
+	if !used {
+		return "", "", ErrInvalidToken
+	}
+
+	// Issue a new pair within the same family.
+	return s.generateTokens(ctx, user, stored.FamilyID)
+}
+
+// Logout revokes the login session of the given refresh token. It is idempotent:
+// a token that is invalid or unknown needs no revocation.
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	claims, err := s.parseToken(refreshToken, tokenTypeRefresh)
+	if err != nil {
+		return nil
+	}
+	tokenID, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return nil
+	}
+	stored, err := s.tokens.Get(ctx, tokenID)
+	if err != nil {
+		if errors.Is(err, repository.ErrRefreshTokenNotFound) {
+			return nil
+		}
+		return fmt.Errorf("find refresh token: %w", err)
+	}
+	if err := s.tokens.RevokeFamily(ctx, stored.FamilyID); err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	return nil
 }
 
 // GetUserFromToken returns the user owning a valid access token.
@@ -265,7 +336,16 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req 
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	return s.userRepo.UpdatePassword(ctx, userID, string(hash))
+
+	if err := s.userRepo.UpdatePassword(ctx, userID, string(hash)); err != nil {
+		return err
+	}
+
+	// Revoke all refresh tokens of the user (log out other devices).
+	if err := s.tokens.RevokeAllForUser(ctx, userID); err != nil {
+		slog.Warn("failed to revoke refresh tokens", "user_id", userID, "error", err)
+	}
+	return nil
 }
 
 // UpdateAvatar stores the avatar URL of the user.
@@ -274,23 +354,29 @@ func (s *AuthService) UpdateAvatar(ctx context.Context, userID uuid.UUID, avatar
 }
 
 // generateTokens issues an access and a refresh token for the user.
-func (s *AuthService) generateTokens(user *models.User) (string, string, error) {
-	access, err := s.signToken(user, tokenTypeAccess, s.cfg.AccessTokenTTL)
+func (s *AuthService) generateTokens(ctx context.Context, user *models.User, familyID uuid.UUID) (string, string, error) {
+	access, err := s.signToken(user, tokenTypeAccess, s.cfg.AccessTokenTTL, "")
 	if err != nil {
 		return "", "", err
 	}
-	refresh, err := s.signToken(user, tokenTypeRefresh, s.cfg.RefreshTokenTTL)
+	tokenID := uuid.New()
+	refresh, err := s.signToken(user, tokenTypeRefresh, s.cfg.RefreshTokenTTL, tokenID.String())
 	if err != nil {
 		return "", "", err
+	}
+	expiresAt := time.Now().Add(s.cfg.RefreshTokenTTL)
+	if err := s.tokens.Create(ctx, tokenID, user.ID, familyID, expiresAt); err != nil {
+		return "", "", fmt.Errorf("store refresh token: %w", err)
 	}
 	return access, refresh, nil
 }
 
-func (s *AuthService) signToken(user *models.User, tokenType string, ttl time.Duration) (string, error) {
+func (s *AuthService) signToken(user *models.User, tokenType string, ttl time.Duration, tokenID string) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		Type: tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        tokenID,
 			Subject:   user.ID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
