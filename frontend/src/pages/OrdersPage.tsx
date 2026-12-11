@@ -278,7 +278,7 @@ const OrdersPage = () => {
                     })}
                   </p>
                 </div>
-                <div className="text-right flex-shrink-0">
+                <div className="text-right shrink-0">
                   <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(head.order_status)}`}>
                     {getStatusLabel(head.order_status)}
                   </span>
@@ -326,7 +326,7 @@ const OrdersPage = () => {
                 </h2>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition flex-shrink-0"
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition shrink-0"
                 >
                   <FaTimes />
                 </button>

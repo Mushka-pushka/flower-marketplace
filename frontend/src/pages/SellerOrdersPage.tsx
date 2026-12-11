@@ -269,7 +269,7 @@ const SellerOrdersPage = () => {
                 </h2>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition flex-shrink-0"
+                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none transition shrink-0"
                 >
                   <FaTimes />
                 </button>

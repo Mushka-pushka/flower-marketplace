@@ -96,7 +96,7 @@ const CartPage = () => {
     <div className="max-w-4xl mx-auto animate-fade-in-up px-4 sm:px-6 lg:px-8">
       {authNotification && (
         <div className="mb-4 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-4 py-3 rounded-xl flex items-center gap-2 border border-amber-200 dark:border-amber-800">
-          <FaExclamationCircle className="flex-shrink-0" />
+          <FaExclamationCircle className="shrink-0" />
           <span className="text-sm">Войдите в аккаунт, чтобы оформить заказ</span>
         </div>
       )}
@@ -115,7 +115,7 @@ const CartPage = () => {
                 type="checkbox"
                 checked={selectedIds.length === items.length && items.length > 0}
                 onChange={toggleSelectAll}
-                className="w-5 h-5 accent-[#8A9A86] rounded flex-shrink-0"
+                className="w-5 h-5 accent-[#8A9A86] rounded shrink-0"
               />
               <span className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100 w-24">Выбрать всё</span>
               <span className="text-sm text-gray-400 flex-1">Товар</span>
@@ -134,7 +134,7 @@ const CartPage = () => {
                   }`}
                   onClick={() => openModal(item.product_id)}
                 >
-                  <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0">
+                  <div onClick={(e) => e.stopPropagation()} className="shrink-0">
                     <input
                       type="checkbox"
                       checked={isSelected}
@@ -143,7 +143,7 @@ const CartPage = () => {
                     />
                   </div>
 
-                  <div className="w-16 h-16 bg-gray-50 dark:bg-gray-900 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 overflow-hidden">
+                  <div className="w-16 h-16 bg-gray-50 dark:bg-gray-900 rounded-xl flex items-center justify-center text-2xl shrink-0 overflow-hidden">
                     {item.image ? (
                       <img 
                         src={assetUrl(item.image, ASSET_ORIGINS.products)} 
@@ -166,7 +166,7 @@ const CartPage = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 w-24 justify-center flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-2 w-24 justify-center shrink-0" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={() => handleUpdateQuantity(item.product_id, item.quantity - 1)}
                       className="w-8 h-8 border border-gray-200 dark:border-gray-600 rounded-full hover:border-[#8A9A86] hover:bg-[#8A9A86]/5 transition flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
@@ -184,7 +184,7 @@ const CartPage = () => {
                     </button>
                   </div>
 
-                  <div className="w-24 text-center font-medium text-[#8A9A86] flex-shrink-0">
+                  <div className="w-24 text-center font-medium text-[#8A9A86] shrink-0">
                     {item.price * item.quantity} {CURRENCY}
                   </div>
 
@@ -193,7 +193,7 @@ const CartPage = () => {
                       e.stopPropagation()
                       removeFromCart(item.product_id)
                     }}
-                    className="text-gray-300 hover:text-red-500 text-sm w-8 text-center transition flex-shrink-0"
+                    className="text-gray-300 hover:text-red-500 text-sm w-8 text-center transition shrink-0"
                   >
                     <FaTrash />
                   </button>

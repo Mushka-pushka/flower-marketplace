@@ -166,7 +166,7 @@ const OrderTimeline = ({ statuses, orderId, currentStatus, onStatusUpdate }: Ord
                 {authorLabel[item.changed_by] && ` · ${authorLabel[item.changed_by]}`}
               </div>
               {item.comment && (
-                <div className="text-xs sm:text-sm text-gray-400 dark:text-gray-300 mt-0.5 italic bg-gray-50 dark:bg-gray-700 px-3 py-1 rounded-full inline-block break-words max-w-full">
+                <div className="text-xs sm:text-sm text-gray-400 dark:text-gray-300 mt-0.5 italic bg-gray-50 dark:bg-gray-700 px-3 py-1 rounded-full inline-block wrap-break-word max-w-full">
                   «{item.comment}»
                 </div>
               )}

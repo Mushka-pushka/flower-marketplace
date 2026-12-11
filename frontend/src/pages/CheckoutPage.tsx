@@ -188,7 +188,7 @@ const CheckoutPage = () => {
 
             {!user.phone && (
               <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-start gap-3">
-                <FaInfoCircle className="text-amber-600 dark:text-amber-400 text-lg mt-0.5 flex-shrink-0" />
+                <FaInfoCircle className="text-amber-600 dark:text-amber-400 text-lg mt-0.5 shrink-0" />
                 <p className="text-sm text-amber-800 dark:text-amber-300">
                   В профиле не указан телефон: продавцу не по чему будет согласовать доставку.{' '}
                   <Link to="/profile" className="font-medium text-[#8A9A86] hover:underline">Добавить номер</Link>
@@ -197,7 +197,7 @@ const CheckoutPage = () => {
             )}
 
             <div className="bg-[#8A9A86]/5 dark:bg-[#8A9A86]/10 border border-[#8A9A86]/20 dark:border-[#8A9A86]/30 rounded-xl p-4 flex items-start gap-3">
-              <FaCreditCard className="text-[#8A9A86] text-lg mt-0.5 flex-shrink-0" />
+              <FaCreditCard className="text-[#8A9A86] text-lg mt-0.5 shrink-0" />
               <div>
                 <p className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100">Онлайн-оплата картой</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">

@@ -113,9 +113,9 @@ const SellerShopSettings = () => {
             }`}>
                 <div className="flex items-start gap-3">
                     {shopInfo?.is_verified ? (
-                        <FaCheckCircle className="text-green-600 dark:text-green-400 text-2xl flex-shrink-0 mt-0.5" />
+                        <FaCheckCircle className="text-green-600 dark:text-green-400 text-2xl shrink-0 mt-0.5" />
                     ) : (
-                        <FaExclamationCircle className="text-amber-600 dark:text-amber-400 text-2xl flex-shrink-0 mt-0.5" />
+                        <FaExclamationCircle className="text-amber-600 dark:text-amber-400 text-2xl shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1">
                         <h3 className={`font-semibold ${

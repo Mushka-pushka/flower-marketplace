@@ -225,7 +225,7 @@ const SellerReviewsPage = () => {
             >
               <div className="flex items-start gap-4">
                 {/* Аватар */}
-                <div className="w-10 h-10 rounded-full bg-[#8A9A86]/10 dark:bg-[#8A9A86]/20 flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#8A9A86]/10 dark:bg-[#8A9A86]/20 flex items-center justify-center shrink-0">
                   {review.user_avatar ? (
                     <img
                       src={assetUrl(review.user_avatar, ASSET_ORIGINS.avatars)}

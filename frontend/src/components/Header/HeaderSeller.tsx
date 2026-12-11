@@ -8,7 +8,7 @@ const HeaderSeller = () => {
     <header className="bg-[#6F8069] sticky top-0 z-40 shadow-[0_4px_20px_rgba(0,0,0,0.12)]">
       <div className="max-w-7xl mx-auto px-4 py-5 flex justify-between items-center">
         <div className="flex items-center gap-6 min-w-0">
-          <Link to="/profile" className="text-2xl font-bold text-white flex items-center gap-2 flex-shrink-0">
+          <Link to="/profile" className="text-2xl font-bold text-white flex items-center gap-2 shrink-0">
             <FaStore className="text-3xl" />
             <span className="hidden lg:inline">Панель продавца</span>
           </Link>

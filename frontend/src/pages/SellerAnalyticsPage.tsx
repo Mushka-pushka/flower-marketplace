@@ -128,23 +128,23 @@ const SellerAnalyticsPage = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-[#8A9A86]/10 rounded-xl flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-[#8A9A86]/10 rounded-xl flex items-center justify-center shrink-0">
                 <FaShoppingCart className="text-[#8A9A86]" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm text-gray-400">Всего заказов</p>
-                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 break-words">{analytics.total_orders}</p>
+                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 wrap-break-word">{analytics.total_orders}</p>
               </div>
             </div>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-green-50 dark:bg-green-900/20 rounded-xl flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-green-50 dark:bg-green-900/20 rounded-xl flex items-center justify-center shrink-0">
                 <FaDollarSign className="text-green-600 dark:text-green-400" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm text-gray-400">Выручка</p>
-                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 break-words">
+                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 wrap-break-word">
                   {formatMoney(analytics.total_revenue)} {CURRENCY}
                 </p>
               </div>
@@ -152,23 +152,23 @@ const SellerAnalyticsPage = () => {
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded-xl flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded-xl flex items-center justify-center shrink-0">
                 <FaBox className="text-blue-600 dark:text-blue-400" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm text-gray-400">Доставлено</p>
-                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 break-words">{analytics.completed_orders}</p>
+                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 wrap-break-word">{analytics.completed_orders}</p>
               </div>
             </div>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-purple-50 dark:bg-purple-900/20 rounded-xl flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 bg-purple-50 dark:bg-purple-900/20 rounded-xl flex items-center justify-center shrink-0">
                 <FaChartBar className="text-purple-600 dark:text-purple-400" />
               </div>
               <div className="min-w-0">
                 <p className="text-sm text-gray-400">Средний чек</p>
-                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 break-words">
+                <p className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 wrap-break-word">
                   {formatMoney(analytics.average_order_sum)} {CURRENCY}
                 </p>
               </div>
@@ -224,7 +224,7 @@ const SellerAnalyticsPage = () => {
                   key={product.product_id}
                   className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition"
                 >
-                  <span className="text-lg font-bold text-[#8A9A86] w-8 flex-shrink-0">
+                  <span className="text-lg font-bold text-[#8A9A86] w-8 shrink-0">
                     #{index + 1}
                   </span>
                   <div className="flex-1 min-w-0">
@@ -235,7 +235,7 @@ const SellerAnalyticsPage = () => {
                       Продано: {product.total_sold} шт. • {product.orders_count} заказов
                     </p>
                   </div>
-                  <span className="text-sm font-bold text-[#8A9A86] flex-shrink-0">
+                  <span className="text-sm font-bold text-[#8A9A86] shrink-0">
                     {formatMoney(product.total_revenue)} {CURRENCY}
                   </span>
                 </div>
@@ -254,7 +254,7 @@ const SellerAnalyticsPage = () => {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={salesDynamics}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" /> {/* Тёмный цвет для сетки */}
+                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
                 <XAxis
                   dataKey="date"
                   tick={{ fontSize: 12, fill: '#9CA3AF' }}
