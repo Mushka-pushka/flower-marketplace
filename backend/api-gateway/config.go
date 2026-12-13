@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"gateway/internal/clientip"
 )
 
 type config struct {
@@ -15,6 +17,7 @@ type config struct {
 	order          *url.URL
 	payment        *url.URL
 	allowedOrigins map[string]struct{}
+	ips            *clientip.Resolver
 }
 
 func loadConfig() (*config, error) {
@@ -27,6 +30,11 @@ func loadConfig() (*config, error) {
 		return u
 	}
 
+	trusted, err := clientip.ParseTrusted(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		errs = append(errs, fmt.Errorf("TRUSTED_PROXIES: %w", err))
+	}
+
 	cfg := &config{
 		port:    getEnv("GATEWAY_PORT", "8080"),
 		auth:    upstream("UPSTREAM_AUTH_URL", "http://localhost:8081"),
@@ -35,6 +43,7 @@ func loadConfig() (*config, error) {
 		payment: upstream("UPSTREAM_PAYMENT_URL", "http://localhost:8084"),
 		allowedOrigins: parseOrigins(
 			getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000")),
+		ips: clientip.NewResolver(trusted),
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

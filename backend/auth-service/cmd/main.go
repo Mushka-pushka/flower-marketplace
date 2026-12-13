@@ -15,6 +15,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 	httpSwagger "github.com/swaggo/http-swagger"
 
 	_ "github.com/Mushka-pushka/flower-marketplace/backend/auth-service/docs"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/clientip"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
@@ -83,9 +85,16 @@ func run() error {
 	}
 	slog.Info("connected to PostgreSQL", "host", cfg.DBHost, "db", cfg.DBName)
 
+	// Парсим доверенные прокси для определения IP клиента
+	trusted, err := clientip.ParseTrusted(os.Getenv("TRUSTED_GATEWAY"))
+	if err != nil {
+		return fmt.Errorf("TRUSTED_GATEWAY: %w", err)
+	}
+	ips := clientip.NewResolver(trusted)
+
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      newRouter(db, cfg),
+		Handler:      newRouter(db, cfg, ips),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -117,7 +126,7 @@ func run() error {
 }
 
 // newRouter wires dependencies and registers all HTTP routes.
-func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
+func newRouter(db *pgxpool.Pool, cfg *config.Config, ips *clientip.Resolver) http.Handler {
 	userRepo := repository.NewUserRepository(db)
 	adminRepo := repository.NewAdminRepository(db)
 	statsRepo := repository.NewAdminStatsRepository(db)
@@ -138,7 +147,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	adminService := service.NewAdminService(adminRepo)
 	statsService := service.NewAdminStatsService(statsRepo)
 
-	authHandler := handlers.NewAuthHandler(authService, blob, loginLimiter)
+	authHandler := handlers.NewAuthHandler(authService, blob, loginLimiter, ips)
 	adminHandler := handlers.NewAdminHandler(adminService)
 	statsHandler := handlers.NewAdminStatsHandler(statsService)
 
@@ -152,8 +161,8 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 
 	mux := http.NewServeMux()
 
-	// Health check.
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+	// Health check (readiness: проверяет базу).
+	readiness := func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 
@@ -163,6 +172,14 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 			_, _ = w.Write([]byte(`{"status":"unavailable"}`))
 			return
 		}
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	}
+	mux.HandleFunc("GET /health", readiness)
+	mux.HandleFunc("GET /readyz", readiness)
+
+	// Liveness: процесс жив, зависимости не проверяются.
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 

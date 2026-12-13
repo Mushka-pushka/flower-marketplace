@@ -97,6 +97,8 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler.Health)
+	mux.HandleFunc("GET /readyz", healthHandler.Health)
+	mux.HandleFunc("GET /livez", healthHandler.Live)
 
 	mux.HandleFunc("POST /api/v1/orders", authenticated(orderHandler.CreateOrder))
 	mux.HandleFunc("GET /api/v1/orders", authenticated(orderHandler.ListMyOrders))

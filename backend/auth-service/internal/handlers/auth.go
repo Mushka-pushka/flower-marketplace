@@ -3,12 +3,12 @@ package handlers
 import (
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/clientip"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/ratelimit"
@@ -21,14 +21,16 @@ type AuthHandler struct {
 	authService *service.AuthService
 	blob        storage.Blob
 	limiter     *ratelimit.LoginLimiter
+	ips         *clientip.Resolver
 }
 
 // NewAuthHandler creates a new AuthHandler.
-func NewAuthHandler(authService *service.AuthService, blob storage.Blob, limiter *ratelimit.LoginLimiter) *AuthHandler {
+func NewAuthHandler(authService *service.AuthService, blob storage.Blob, limiter *ratelimit.LoginLimiter, ips *clientip.Resolver) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
 		blob:        blob,
 		limiter:     limiter,
+		ips:         ips,
 	}
 }
 
@@ -81,7 +83,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ip := clientIP(r)
+	ip := h.ips.LimitKey(r)
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 
 	if wait, blocked := h.limiter.Blocked(r.Context(), ip, email); blocked {
@@ -339,19 +341,4 @@ func (h *AuthHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	slog.Info("avatar updated", "user_id", userID)
 
 	respondJSON(w, http.StatusOK, user.ToResponse())
-}
-
-// clientIP returns the client address set by the gateway in X-Forwarded-For.
-func clientIP(r *http.Request) string {
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		first, _, _ := strings.Cut(forwarded, ",")
-		if ip := strings.TrimSpace(first); ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

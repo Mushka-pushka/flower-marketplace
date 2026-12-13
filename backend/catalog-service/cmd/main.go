@@ -108,6 +108,11 @@ func run() error {
 	})
 	mux.Handle("GET "+uploadsURL, storage.ServeHandler(blob, uploadsURL))
 	mux.HandleFunc("GET /health", healthHandler(db))
+	mux.HandleFunc("GET /readyz", healthHandler(db))
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
 	mux.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
 
 	server := &http.Server{

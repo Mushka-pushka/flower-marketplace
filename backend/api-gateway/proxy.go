@@ -9,6 +9,8 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"time"
+
+	"gateway/internal/clientip"
 )
 
 // clientSuppliedHeaders are set only by trusted services; a client must never be able to send them.
@@ -23,12 +25,17 @@ var upstreamTransport = &http.Transport{
 
 // newProxy forwards requests to the upstream unchanged, including the Authorization header
 // that every service verifies itself.
-func newProxy(target *url.URL) http.Handler {
+func newProxy(target *url.URL, ips *clientip.Resolver) http.Handler {
 	return &httputil.ReverseProxy{
 		Transport: upstreamTransport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()
+			// Overwrite X-Forwarded-For with the real client address resolved by trusted proxies.
+			// pr.SetXForwarded() sets the direct peer, which is Envoy/gateway in production.
+			if addr, ok := ips.Addr(pr.In); ok {
+				pr.Out.Header.Set("X-Forwarded-For", addr.String())
+			}
 			for _, header := range clientSuppliedHeaders {
 				pr.Out.Header.Del(header)
 			}
@@ -52,13 +59,19 @@ func mount(mux *http.ServeMux, proxy http.Handler, prefixes ...string) {
 }
 
 func newRouter(cfg *config) *http.ServeMux {
-	auth := newProxy(cfg.auth)
-	catalog := newProxy(cfg.catalog)
-	order := newProxy(cfg.order)
-	payment := newProxy(cfg.payment)
+	auth := newProxy(cfg.auth, cfg.ips)
+	catalog := newProxy(cfg.catalog, cfg.ips)
+	order := newProxy(cfg.order, cfg.ips)
+	payment := newProxy(cfg.payment, cfg.ips)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 

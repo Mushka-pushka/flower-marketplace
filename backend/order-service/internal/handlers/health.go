@@ -29,3 +29,9 @@ func (h *HealthHandler) Health(w http.ResponseWriter, r *http.Request) {
 	}
 	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
+
+// Live reports that the process is running. It never touches dependencies, so a database
+// outage does not make Kubernetes restart the pod.
+func (h *HealthHandler) Live(w http.ResponseWriter, _ *http.Request) {
+	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
