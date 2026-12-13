@@ -32,6 +32,7 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/middleware"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/searchindex"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/storage"
 )
@@ -79,6 +80,22 @@ func run() error {
 	}
 	slog.Info("connected to PostgreSQL")
 
+	// SereneDB (поиск) опционален: если SERENEDB_URL пуст или база недоступна,
+	// поиск пойдёт через Postgres (fallback).
+	var searchEngine service.SearchEngine // nil: only database search
+	if cfg.SearchDatabaseURL != "" {
+		searchDB, err := searchindex.Connect(ctx, cfg.SearchDatabaseURL)
+		if err != nil {
+			slog.Warn("search index disabled", "error", err)
+		} else {
+			defer searchDB.Close()
+			searchEngine = searchindex.NewClient(searchDB)
+			// Индексатор синхронизирует PostgreSQL -> SereneDB в фоне.
+			go searchindex.NewIndexer(db, searchDB).Run(ctx)
+			slog.Info("search index enabled (SereneDB)")
+		}
+	}
+
 	cache := newSearchCache(ctx, cfg)
 
 	productRepo := repository.NewProductRepository(db)
@@ -99,7 +116,7 @@ func run() error {
 	mux := http.NewServeMux()
 	registerRoutes(mux, auth, routeHandlers{
 		product:  handlers.NewProductHandler(service.NewProductService(productRepo, categoryRepo, images, cache)),
-		search:   handlers.NewSearchHandler(service.NewSearchService(productRepo, autocompleteRepo, cache)),
+		search:   handlers.NewSearchHandler(service.NewSearchService(productRepo, autocompleteRepo, cache, searchEngine)),
 		category: handlers.NewCategoryHandler(service.NewCategoryService(categoryRepo, cache)),
 		cart:     handlers.NewCartHandler(service.NewCartService(cartRepo)),
 		favorite: handlers.NewFavoriteHandler(service.NewFavoriteService(favoriteRepo)),

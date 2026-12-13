@@ -358,3 +358,26 @@ func lowerAll(values []string) []string {
 	}
 	return result
 }
+
+// GetVisibleProductsByIDs returns storefront-visible products in the order of ids.
+func (r *ProductRepository) GetVisibleProductsByIDs(ctx context.Context, ids []uuid.UUID) ([]models.Product, error) {
+	if len(ids) == 0 {
+		return []models.Product{}, nil
+	}
+	raw := make([]string, len(ids))
+	position := make(map[uuid.UUID]int, len(ids))
+	for i, id := range ids {
+		raw[i] = id.String()
+		position[id] = i
+	}
+	rows, err := r.db.Query(ctx, productSelect+` WHERE p.id = ANY($1::text[]::uuid[]) AND `+visibleProduct, raw)
+	if err != nil {
+		return nil, fmt.Errorf("query products by ids: %w", err)
+	}
+	products, err := collectProducts(rows)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(products, func(a, b models.Product) int { return position[a.ID] - position[b.ID] })
+	return products, nil
+}

@@ -3,7 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
@@ -15,13 +19,20 @@ const (
 	maxQueryLength     = 100
 	defaultSuggestions = 10
 	maxSuggestions     = 20
+	engineTimeout      = 2 * time.Second
 )
+
+// SearchEngine is an optional full-text index. The service falls back to the database when it fails.
+type SearchEngine interface {
+	Search(ctx context.Context, req *models.SearchRequest) ([]uuid.UUID, int64, error)
+}
 
 // SearchService implements product search and search suggestions.
 type SearchService struct {
 	products     *repository.ProductRepository
 	autocomplete *repository.AutocompleteRepository
 	cache        *SearchCache
+	engine       SearchEngine
 }
 
 // NewSearchService creates a new SearchService.
@@ -29,8 +40,9 @@ func NewSearchService(
 	products *repository.ProductRepository,
 	autocomplete *repository.AutocompleteRepository,
 	cache *SearchCache,
+	engine SearchEngine,
 ) *SearchService {
-	return &SearchService{products: products, autocomplete: autocomplete, cache: cache}
+	return &SearchService{products: products, autocomplete: autocomplete, cache: cache, engine: engine}
 }
 
 // Search returns a page of storefront products, using the cache when it is available.
@@ -47,7 +59,7 @@ func (s *SearchService) Search(ctx context.Context, req *models.SearchRequest) (
 		}
 	}
 
-	products, total, err := s.products.SearchProducts(ctx, normalized)
+	products, total, err := s.find(ctx, normalized)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +78,21 @@ func (s *SearchService) Search(ctx context.Context, req *models.SearchRequest) (
 		s.cache.Set(ctx, key, resp)
 	}
 	return resp, nil
+}
+
+// find uses the search engine when it is available and falls back to the database on failure.
+func (s *SearchService) find(ctx context.Context, req *models.SearchRequest) ([]models.Product, int64, error) {
+	if s.engine != nil {
+		engineCtx, cancel := context.WithTimeout(ctx, engineTimeout)
+		ids, total, err := s.engine.Search(engineCtx, req)
+		cancel()
+		if err == nil {
+			products, err := s.products.GetVisibleProductsByIDs(ctx, ids)
+			return products, total, err
+		}
+		slog.WarnContext(ctx, "search index unavailable, using database search", "error", err)
+	}
+	return s.products.SearchProducts(ctx, req)
 }
 
 // Suggest returns search suggestions for a partial query.
