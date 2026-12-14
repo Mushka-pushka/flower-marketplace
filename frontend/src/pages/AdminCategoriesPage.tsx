@@ -307,7 +307,7 @@ const AdminCategoriesPage = () => {
       {/* Модалка создания/редактирования */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+          className="fixed inset-0 z-9999 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
           onClick={() => setIsModalOpen(false)}
         >
           <div

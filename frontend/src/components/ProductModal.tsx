@@ -114,7 +114,7 @@ const ProductModal = ({ productId, onClose }: ProductModalProps) => {
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-2 sm:p-4"
+      className="fixed inset-0 z-9999 flex items-center justify-center bg-black/40 backdrop-blur-sm p-2 sm:p-4"
       onClick={onClose}
     >
       <div

@@ -204,14 +204,14 @@ const SellerProductsPage = () => {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Вы уверены, что хотите удалить товар?')) return
+    if (!confirm('Вы уверены, что хотите деактивировать товар?')) return
     try {
       await deleteSellerProduct(id)
-      toast.success('Товар удалён')
+      toast.success('Товар деактивирован')
       await fetchData()
     } catch (error) {
-      console.error('Ошибка удаления:', error)
-      toast.error('Не удалось удалить товар')
+      console.error('Ошибка деактивации:', error)
+      toast.error('Не удалось деактивировать товар')
     }
   }
 
@@ -311,7 +311,7 @@ const SellerProductsPage = () => {
       {isModalOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-9999 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
             onClick={() => setIsModalOpen(false)}
           >
             <div
