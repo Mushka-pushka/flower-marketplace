@@ -7,8 +7,10 @@
 - **Backend:** Go, микросервисы (auth, catalog, order, payment) и API gateway
 - **Frontend:** React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, Axios
 - **База данных:** PostgreSQL 16 (одна база `flower_marketplace`)
+- **Поиск:** SereneDB (BM25 + русский стеммер + векторные эмбеддинги `multilingual-e5-small`)
 - **Кэш:** Valkey (кэш результатов поиска, 5 минут)
 - **Брокер сообщений:** RabbitMQ
+- **Хранилище файлов:** S3-совместимое (Silo/MinIO)
 - **Документация API:** Swagger у каждого сервиса (`/swagger/`)
 - **Тесты API:** коллекция Postman (E2E через gateway)
 
@@ -21,6 +23,8 @@
 | catalog-service | 8082 | товары, категории, поиск, корзина, избранное, отзывы, адреса |
 | order-service | 8083 | заказы, статусы, отмена, аналитика продавца |
 | payment-service | 8084 | платежи (sandbox), возвраты |
+| embedder | 8090 | сервис эмбеддингов (`multilingual-e5-small`) |
+| SereneDB | 7890 | полнотекстовый и векторный индекс |
 | frontend (Vite) | 5173 | веб-интерфейс |
 
 Gateway проксирует запросы по префиксу `/api/v1/...`. Токены проверяют сами сервисы. Заголовки `X-User-ID` и `X-User-Role`, присланные клиентом, gateway отбрасывает. Маршруты `/api/v1/internal/*` наружу не публикуются.
@@ -35,17 +39,24 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 
 Остатки товара и цены запрашиваются по HTTP из catalog-service.
 
+События заказов пишутся в outbox (`outbox_events`) в той же транзакции, что и изменение заказа, и публикуются фоновым релеем; при недоступности RabbitMQ события накапливаются и уходят после восстановления.
+
+### Поиск
+
+Полнотекстовый и семантический поиск работает через SereneDB (BM25 + русский стеммер + векторные эмбеддинги `multilingual-e5-small`). Индекс синхронизируется с PostgreSQL через таблицу `search_changes` и триггеры; при недоступности SereneDB поиск автоматически переходит на PostgreSQL. Города магазинов доступны через `GET /api/v1/catalog/cities`.
+
 ## Возможности
 
 - **Покупатель:** каталог и поиск по названию, описанию, тегам и категориям, фильтры и сортировка; корзина; избранное; адреса доставки; оформление и оплата заказа картой; история заказов с временной шкалой статусов; отмена заказа; отзывы на доставленные товары.
 - **Продавец:** управление товарами и фотографиями; список заказов магазина; смена статусов по цепочке `confirmed → preparing → packing → delivery → delivered`; отмена заказа; ответы на отзывы; аналитика (выручка, популярные товары, динамика продаж).
 - **Администратор:** категории; подтверждение магазинов продавцов; управление пользователями; общая статистика.
+- **Фильтр по городу:** покупатель может выбрать город магазина в каталоге (`GET /api/v1/catalog/cities` возвращает города верифицированных магазинов с количеством товаров). Город указывается продавцом при регистрации и меняется в настройках магазина (`PUT /api/v1/admin/shop`).
 
 Статусы заказа: `pending`, `paid`, `confirmed`, `preparing`, `packing`, `delivery`, `delivered`, `cancelled`. Покупатель может отменить заказ в `pending` и `paid`, продавец — до начала сборки. При отмене оплаченного заказа платёж возвращается (`refunded`), а товар возвращается на склад. Комиссия платформы по умолчанию 10 % (`PLATFORM_COMMISSION`).
 
 ## Запуск
 
-Нужны PostgreSQL 16, Valkey и RabbitMQ. Схема базы лежит в `001_init.sql`.
+Нужны PostgreSQL 16, Valkey, RabbitMQ, SereneDB и embedder (см. `docker-compose.yml`). Миграции применяются через goose: `docker compose up --build migrate` (или `goose -dir migrations postgres "..." up`).
 
 Переменные окружения сервисов (значения по умолчанию в скобках):
 
@@ -53,42 +64,14 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 - `JWT_SECRET`
 - `RABBITMQ_URL` (amqp://guest:guest@localhost:5672/)
 - `VALKEY_HOST` (localhost), `VALKEY_PORT` (6379)
+- `SERENEDB_URL` — строка подключения к SereneDB (пусто = поиск через PostgreSQL)
+- `EMBEDDER_URL` — адрес сервиса эмбеддингов (пусто = без векторного поиска)
+- `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния (по умолчанию 0.19)
+- `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For`
+- `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `STORAGE_DRIVER` — хранилище файлов
 - gateway: `GATEWAY_PORT`, `UPSTREAM_AUTH_URL`, `UPSTREAM_CATALOG_URL`, `UPSTREAM_ORDER_URL`, `UPSTREAM_PAYMENT_URL`, `CORS_ALLOWED_ORIGINS` (http://localhost:5173,http://localhost:3000)
 
 Запуск backend (в каждом сервисе и в gateway):
 
 ```bash
 go run ./cmd
-```
-
-Запуск frontend:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Адрес API по умолчанию `http://localhost:8080/api/v1`, его можно изменить через `VITE_API_URL`.
-
-## Документация API
-
-- Swagger каждого сервиса: `http://localhost:<порт сервиса>/swagger/index.html`
-
-## Тестирование
-
-Коллекция Postman `flower-marketplace.postman_collection.json` и окружение `flower-marketplace-local.postman_environment.json` проверяют работу через gateway. В коллекции 82 запроса и 151 проверка:
-
-- авторизация и подготовка данных;
-- полный путь заказа от создания до доставки;
-- отмена и возврат (покупателем и продавцом);
-- безопасность, разграничение ролей и CORS;
-- ограничение размера тела запроса (413).
-
-В окружении перед запуском заполните `sellerEmail`, `sellerPassword`, `adminEmail` и `adminPassword` (продавец должен иметь подтверждённый магазин). Папки запускаются по порядку 0–8 в Collection Runner.
-
-Тестовые карты платёжного sandbox:
-
-- `4242 4242 4242 4242` — успешная оплата;
-- `4000 0000 0000 0002` — отказ банка;
-- `4000 0000 0000 9995` — недостаточно средств.

@@ -832,6 +832,29 @@ const docTemplate = `{
                 }
             }
         },
+        "/catalog/cities": {
+            "get": {
+                "description": "Города верифицированных магазинов с количеством доступных товаров, для фильтра поиска",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "search"
+                ],
+                "summary": "Города магазинов",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.City"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/catalog/favorites": {
             "get": {
                 "security": [
@@ -1337,6 +1360,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Slug категории",
                         "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Город магазина",
+                        "name": "city",
                         "in": "query"
                     },
                     {
@@ -2325,6 +2354,19 @@ const docTemplate = `{
                 },
                 "sort_order": {
                     "type": "integer"
+                }
+            }
+        },
+        "models.City": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Минск"
+                },
+                "products_count": {
+                    "type": "integer",
+                    "example": 12
                 }
             }
         },

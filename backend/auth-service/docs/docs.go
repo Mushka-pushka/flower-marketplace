@@ -1265,6 +1265,12 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "city": {
+                    "description": "City is optional: when omitted the city stays unchanged, an empty string clears it.",
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Минск"
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 100,
@@ -1279,6 +1285,9 @@ const docTemplate = `{
                 "shop_name"
             ],
             "properties": {
+                "shop_city": {
+                    "type": "string"
+                },
                 "shop_id": {
                     "type": "string",
                     "format": "uuid"
@@ -1439,6 +1448,10 @@ const docTemplate = `{
                 "password"
             ],
             "properties": {
+                "city": {
+                    "type": "string",
+                    "example": "Минск"
+                },
                 "email": {
                     "type": "string",
                     "example": "anna@example.com"
@@ -1518,6 +1531,9 @@ const docTemplate = `{
         "models.ShopInfo": {
             "type": "object",
             "properties": {
+                "city": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid"

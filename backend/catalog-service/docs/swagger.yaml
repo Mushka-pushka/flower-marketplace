@@ -184,6 +184,15 @@ definitions:
     - slug
     - sort_order
     type: object
+  models.City:
+    properties:
+      name:
+        example: Минск
+        type: string
+      products_count:
+        example: 12
+        type: integer
+    type: object
   models.CreateAddressRequest:
     properties:
       address:
@@ -1167,6 +1176,22 @@ paths:
       summary: Список категорий
       tags:
       - categories
+  /catalog/cities:
+    get:
+      description: Города верифицированных магазинов с количеством доступных товаров,
+        для фильтра поиска
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.City'
+            type: array
+      summary: Города магазинов
+      tags:
+      - search
   /catalog/favorites:
     get:
       produces:
@@ -1490,6 +1515,10 @@ paths:
       - description: Slug категории
         in: query
         name: category
+        type: string
+      - description: Город магазина
+        in: query
+        name: city
         type: string
       - description: Теги через запятую
         in: query

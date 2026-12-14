@@ -39,6 +39,12 @@ definitions:
     type: object
   handlers.UpdateShopNameRequest:
     properties:
+      city:
+        description: 'City is optional: when omitted the city stays unchanged, an
+          empty string clears it.'
+        example: Минск
+        maxLength: 100
+        type: string
       name:
         example: Цветочная лавка
         maxLength: 100
@@ -48,6 +54,8 @@ definitions:
     type: object
   handlers.UpdateShopNameResponse:
     properties:
+      shop_city:
+        type: string
       shop_id:
         format: uuid
         type: string
@@ -159,6 +167,9 @@ definitions:
     type: object
   models.RegisterRequest:
     properties:
+      city:
+        example: Минск
+        type: string
       email:
         example: anna@example.com
         type: string
@@ -218,6 +229,8 @@ definitions:
     type: object
   models.ShopInfo:
     properties:
+      city:
+        type: string
       id:
         format: uuid
         type: string
