@@ -103,6 +103,15 @@ services:
       - flower_network
     restart: unless-stopped
 
+  embedder:
+    build: ./backend/embedder
+    container_name: flower_embedder
+    ports:
+      - "127.0.0.1:8090:8090"
+    networks:
+      - flower_network
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   valkey_data:

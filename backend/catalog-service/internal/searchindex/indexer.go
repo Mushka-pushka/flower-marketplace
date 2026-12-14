@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,23 +27,40 @@ const documentsSQL = `
 	JOIN shops s ON s.id = p.shop_id
 	WHERE p.id = ANY($1::text[]::uuid[]) AND p.is_active = true AND s.is_verified = true`
 
-const upsertSQL = `
-	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-	ON CONFLICT (id) DO UPDATE SET
+const upsertAssignments = `
 		name = EXCLUDED.name, category_slug = EXCLUDED.category_slug, tags_csv = EXCLUDED.tags_csv,
 		search_text = EXCLUDED.search_text, price = EXCLUDED.price, stock = EXCLUDED.stock,
 		rating = EXCLUDED.rating, views_count = EXCLUDED.views_count, created_at = EXCLUDED.created_at`
 
+// upsertLightSQL leaves the stored vector untouched.
+const upsertLightSQL = `
+	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	ON CONFLICT (id) DO UPDATE SET` + upsertAssignments
+
+// upsertVectorSQL has one %s for the vector literal.
+const upsertVectorSQL = `
+	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at, emb)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, %s)
+	ON CONFLICT (id) DO UPDATE SET` + upsertAssignments + `, emb = EXCLUDED.emb`
+
+type document struct {
+	id, name, slug, tags, text string
+	price, rating              float64
+	stock, views               int
+	createdAt                  time.Time
+}
+
 // Indexer applies the product changes queued by database triggers to the SereneDB index.
 type Indexer struct {
-	source *pgxpool.Pool
-	index  *pgxpool.Pool
+	source   *pgxpool.Pool
+	index    *pgxpool.Pool
+	embedder *Embedder // nil: the index is written without vectors
 }
 
 // NewIndexer creates an Indexer that reads from source (PostgreSQL) and writes to index (SereneDB).
-func NewIndexer(source, index *pgxpool.Pool) *Indexer {
-	return &Indexer{source: source, index: index}
+func NewIndexer(source, index *pgxpool.Pool, embedder *Embedder) *Indexer {
+	return &Indexer{source: source, index: index, embedder: embedder}
 }
 
 // Run processes queued changes until ctx is cancelled.
@@ -129,40 +147,111 @@ func (i *Indexer) syncBatch(ctx context.Context) (int, error) {
 	return len(changeIDs), nil
 }
 
-// writeDocuments upserts the visible products and reports which IDs were written.
+// writeDocuments upserts the visible products and reports which IDs were written. Products that are
+// new or whose text changed get a fresh vector; for the others only the plain columns are updated.
 func (i *Indexer) writeDocuments(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error) {
-	rows, err := tx.Query(ctx, documentsSQL, ids)
+	docs, err := loadDocuments(ctx, tx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("load products for indexing: %w", err)
+		return nil, err
 	}
-	type document struct {
-		id, name, slug, tags, text string
-		price, rating              float64
-		stock, views               int
-		createdAt                  time.Time
-	}
-	var docs []document
-	for rows.Next() {
-		var d document
-		if err := rows.Scan(&d.id, &d.name, &d.slug, &d.tags, &d.text, &d.price, &d.stock, &d.rating, &d.views, &d.createdAt); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("scan product for indexing: %w", err)
+	var stored map[string]string
+	if i.embedder != nil {
+		if stored, err = i.storedTexts(ctx, ids); err != nil {
+			return nil, err
 		}
-		docs = append(docs, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read products for indexing: %w", err)
 	}
 
 	written := make(map[string]bool, len(docs))
+	var fresh []document
 	for _, d := range docs {
-		_, err := i.index.Exec(ctx, upsertSQL, d.id, d.name, d.slug, d.tags, d.text,
-			d.price, d.stock, d.rating, d.views, d.createdAt.Format("2006-01-02 15:04:05"))
+		if i.embedder != nil && stored[d.id] != d.text {
+			fresh = append(fresh, d)
+			continue
+		}
+		if err := i.upsert(ctx, d, ""); err != nil {
+			return nil, err
+		}
+		written[d.id] = true
+	}
+	if len(fresh) == 0 {
+		return written, nil
+	}
+
+	texts := make([]string, len(fresh))
+	for k, d := range fresh {
+		texts[k] = d.text
+	}
+	vectors, err := i.embedder.Embed(ctx, "passage", texts)
+	if err != nil {
+		return nil, fmt.Errorf("embed products: %w", err)
+	}
+	for k, d := range fresh {
+		literal, err := vectorLiteral(vectors[k])
 		if err != nil {
-			return nil, fmt.Errorf("write product to search index: %w", err)
+			return nil, err
+		}
+		if err := i.upsert(ctx, d, literal); err != nil {
+			return nil, err
 		}
 		written[d.id] = true
 	}
 	return written, nil
+}
+
+func (i *Indexer) upsert(ctx context.Context, d document, vector string) error {
+	query := upsertLightSQL
+	if vector != "" {
+		query = fmt.Sprintf(upsertVectorSQL, vector)
+	}
+	_, err := i.index.Exec(ctx, query, d.id, d.name, d.slug, d.tags, d.text,
+		d.price, d.stock, d.rating, d.views, d.createdAt.Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return fmt.Errorf("write product to search index: %w", err)
+	}
+	return nil
+}
+
+// storedTexts returns the search text currently stored in the index for the given IDs.
+func (i *Indexer) storedTexts(ctx context.Context, ids []string) (map[string]string, error) {
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for k, id := range ids {
+		placeholders[k] = fmt.Sprintf("$%d", k+1)
+		args[k] = id
+	}
+	rows, err := i.index.Query(ctx,
+		"SELECT id, COALESCE(search_text, '') FROM products_search WHERE id IN ("+strings.Join(placeholders, ", ")+")", args...)
+	if err != nil {
+		return nil, fmt.Errorf("read stored search texts: %w", err)
+	}
+	defer rows.Close()
+	stored := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id, text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, fmt.Errorf("scan stored search text: %w", err)
+		}
+		stored[id] = text
+	}
+	return stored, rows.Err()
+}
+
+func loadDocuments(ctx context.Context, tx pgx.Tx, ids []string) ([]document, error) {
+	rows, err := tx.Query(ctx, documentsSQL, ids)
+	if err != nil {
+		return nil, fmt.Errorf("load products for indexing: %w", err)
+	}
+	defer rows.Close()
+	var docs []document
+	for rows.Next() {
+		var d document
+		if err := rows.Scan(&d.id, &d.name, &d.slug, &d.tags, &d.text, &d.price, &d.stock, &d.rating, &d.views, &d.createdAt); err != nil {
+			return nil, fmt.Errorf("scan product for indexing: %w", err)
+		}
+		docs = append(docs, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read products for indexing: %w", err)
+	}
+	return docs, nil
 }

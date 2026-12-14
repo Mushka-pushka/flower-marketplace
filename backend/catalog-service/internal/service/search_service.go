@@ -19,7 +19,7 @@ const (
 	maxQueryLength     = 100
 	defaultSuggestions = 10
 	maxSuggestions     = 20
-	engineTimeout      = 2 * time.Second
+	engineTimeout      = 3 * time.Second
 )
 
 // SearchEngine is an optional full-text index. The service falls back to the database when it fails.

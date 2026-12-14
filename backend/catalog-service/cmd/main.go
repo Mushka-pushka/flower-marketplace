@@ -89,9 +89,15 @@ func run() error {
 			slog.Warn("search index disabled", "error", err)
 		} else {
 			defer searchDB.Close()
-			searchEngine = searchindex.NewClient(searchDB)
-			// Индексатор синхронизирует PostgreSQL -> SereneDB в фоне.
-			go searchindex.NewIndexer(db, searchDB).Run(ctx)
+
+			// Embedder опционален: если EMBEDDER_URL пуст, поиск будет только по словам.
+			var embedder *searchindex.Embedder
+			if cfg.EmbedderURL != "" {
+				embedder = searchindex.NewEmbedder(cfg.EmbedderURL)
+			}
+
+			searchEngine = searchindex.NewClient(searchDB, embedder, cfg.SearchVectorMaxDistance)
+			go searchindex.NewIndexer(db, searchDB, embedder).Run(ctx)
 			slog.Info("search index enabled (SereneDB)")
 		}
 	}

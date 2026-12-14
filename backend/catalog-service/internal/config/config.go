@@ -28,11 +28,13 @@ type Config struct {
 	// InternalAPIToken authenticates calls from other services (X-Internal-Token).
 	InternalAPIToken string
 
-	ValkeyHost        string
-	ValkeyPort        string
-	ValkeyDB          int
-	ValkeyPassword    string
-	SearchDatabaseURL string
+	ValkeyHost              string
+	ValkeyPort              string
+	ValkeyDB                int
+	ValkeyPassword          string
+	SearchDatabaseURL       string
+	EmbedderURL             string
+	SearchVectorMaxDistance float64
 }
 
 // Load reads the configuration and fails fast if required secrets are missing or weak.
@@ -43,20 +45,22 @@ func Load() (*Config, error) {
 	}
 
 	cfg := &Config{
-		Port:              getEnv("CATALOG_PORT", getEnv("PORT", "8082")),
-		DBHost:            getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:            getEnv("DB_PORT", "5432"),
-		DBUser:            getEnv("DB_USER", "flower_user"),
-		DBPassword:        os.Getenv("DB_PASSWORD"),
-		DBName:            getEnv("DB_NAME", "flower_marketplace"),
-		DBSSLMode:         os.Getenv("DB_SSLMODE"),
-		JWTSecret:         os.Getenv("JWT_SECRET"),
-		InternalAPIToken:  os.Getenv("INTERNAL_API_TOKEN"),
-		ValkeyHost:        getEnv("VALKEY_HOST", "localhost"),
-		ValkeyPort:        getEnv("VALKEY_PORT", "6379"),
-		ValkeyDB:          valkeyDB,
-		ValkeyPassword:    os.Getenv("VALKEY_PASSWORD"),
-		SearchDatabaseURL: os.Getenv("SERENEDB_URL"),
+		Port:                    getEnv("CATALOG_PORT", getEnv("PORT", "8082")),
+		DBHost:                  getEnv("DB_HOST", "127.0.0.1"),
+		DBPort:                  getEnv("DB_PORT", "5432"),
+		DBUser:                  getEnv("DB_USER", "flower_user"),
+		DBPassword:              os.Getenv("DB_PASSWORD"),
+		DBName:                  getEnv("DB_NAME", "flower_marketplace"),
+		DBSSLMode:               os.Getenv("DB_SSLMODE"),
+		JWTSecret:               os.Getenv("JWT_SECRET"),
+		InternalAPIToken:        os.Getenv("INTERNAL_API_TOKEN"),
+		ValkeyHost:              getEnv("VALKEY_HOST", "localhost"),
+		ValkeyPort:              getEnv("VALKEY_PORT", "6379"),
+		ValkeyDB:                valkeyDB,
+		ValkeyPassword:          os.Getenv("VALKEY_PASSWORD"),
+		SearchDatabaseURL:       os.Getenv("SERENEDB_URL"),
+		EmbedderURL:             os.Getenv("EMBEDDER_URL"),
+		SearchVectorMaxDistance: mustFloat(getEnv("SEARCH_VECTOR_MAX_DISTANCE", "0.19")),
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -118,4 +122,12 @@ func getEnvInt(key string, fallback int) (int, error) {
 		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
 	}
 	return n, nil
+}
+
+func mustFloat(raw string) float64 {
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0.19
+	}
+	return v
 }
