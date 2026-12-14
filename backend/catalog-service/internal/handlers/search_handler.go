@@ -105,3 +105,19 @@ func optionalFloat(raw string) (*float64, error) {
 	}
 	return &value, nil
 }
+
+// Cities godoc
+// @Summary      Города магазинов
+// @Description  Города верифицированных магазинов с количеством доступных товаров, для фильтра поиска
+// @Tags         search
+// @Produce      json
+// @Success      200 {array} models.City
+// @Router       /catalog/cities [get]
+func (h *SearchHandler) Cities(w http.ResponseWriter, r *http.Request) {
+	cities, err := h.search.Cities(r.Context())
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, cities)
+}

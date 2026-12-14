@@ -268,6 +268,7 @@ func (h *AdminHandler) GetShopInfo(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, models.ShopInfo{
 		ID:         shop.ID,
 		Name:       shop.Name,
+		City:       shop.City,
 		IsVerified: shop.IsVerified,
 		Rating:     shop.Rating,
 	})
@@ -299,7 +300,7 @@ func (h *AdminHandler) UpdateShopName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.adminService.UpdateShopName(r.Context(), shopID, req.Name); err != nil {
+	if err := h.adminService.UpdateShop(r.Context(), shopID, req.Name, req.City); err != nil {
 		respondServiceError(w, r, err)
 		return
 	}
@@ -310,7 +311,7 @@ func (h *AdminHandler) UpdateShopName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, UpdateShopNameResponse{ShopID: shopID, ShopName: shop.Name})
+	respondJSON(w, http.StatusOK, UpdateShopNameResponse{ShopID: shopID, ShopName: shop.Name, ShopCity: shop.City})
 }
 
 // RequestShopVerification godoc

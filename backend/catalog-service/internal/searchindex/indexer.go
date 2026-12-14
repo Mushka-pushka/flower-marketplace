@@ -58,6 +58,24 @@ type Indexer struct {
 	source   *pgxpool.Pool
 	index    *pgxpool.Pool
 	embedder *Embedder // nil: the index is written without vectors
+	onSync   func(context.Context)
+}
+
+// OnSync registers a function called after each batch has been written to the index.
+func (i *Indexer) OnSync(fn func(context.Context)) *Indexer {
+	i.onSync = fn
+	return i
+}
+
+// publish makes the written rows searchable at once and then notifies the listener,
+// so cached results are dropped only after the index already holds the new data.
+func (i *Indexer) publish(ctx context.Context) {
+	if _, err := i.index.Exec(ctx, `VACUUM (REFRESH_TABLE) products_search`); err != nil {
+		slog.Warn("refresh search index failed", "error", err)
+	}
+	if i.onSync != nil {
+		i.onSync(ctx)
+	}
 }
 
 // NewIndexer creates an Indexer that reads from source (PostgreSQL) and writes to index (SereneDB).
@@ -77,6 +95,9 @@ func (i *Indexer) Run(ctx context.Context) {
 					slog.Warn("search index sync failed", "error", err)
 				}
 				break
+			}
+			if n > 0 {
+				i.publish(ctx)
 			}
 			if n < batchSize {
 				break

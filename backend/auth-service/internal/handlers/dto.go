@@ -31,13 +31,16 @@ type ValidateResponse struct {
 	Role   string    `json:"role" enums:"customer,seller,admin" binding:"required"`
 }
 
-// UpdateShopNameRequest is the payload for renaming a shop.
+// UpdateShopNameRequest is the payload for changing a shop's name and, optionally, its city.
 type UpdateShopNameRequest struct {
 	Name string `json:"name" binding:"required" maxLength:"100" example:"Цветочная лавка"`
+	// City is optional: when omitted the city stays unchanged, an empty string clears it.
+	City *string `json:"city,omitempty" maxLength:"100" example:"Минск"`
 }
 
-// UpdateShopNameResponse contains the updated shop name.
+// UpdateShopNameResponse contains the updated shop name and city.
 type UpdateShopNameResponse struct {
 	ShopID   uuid.UUID `json:"shop_id" format:"uuid" binding:"required"`
 	ShopName string    `json:"shop_name" binding:"required"`
+	ShopCity string    `json:"shop_city,omitempty"`
 }

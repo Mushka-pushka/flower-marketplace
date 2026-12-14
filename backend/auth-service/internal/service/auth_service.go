@@ -77,6 +77,10 @@ func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest)
 	if err != nil {
 		return nil, err
 	}
+	city, err := normalizeCity(req.City)
+	if err != nil {
+		return nil, err
+	}
 
 	_, err = s.userRepo.GetByEmail(ctx, email)
 	switch {
@@ -106,7 +110,7 @@ func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest)
 	}
 
 	if role == models.RoleSeller {
-		shopID, err := s.userRepo.CreateSellerWithShop(ctx, user, defaultShopName(firstName, lastName))
+		shopID, err := s.userRepo.CreateSellerWithShop(ctx, user, defaultShopName(firstName, lastName), city)
 		if err != nil {
 			return nil, createUserError(err)
 		}

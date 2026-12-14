@@ -53,6 +53,7 @@ type RegisterRequest struct {
 	FirstName string `json:"first_name" example:"Anna"`
 	LastName  string `json:"last_name" example:"Ivanova"`
 	Role      string `json:"role" enums:"customer,seller" default:"customer" example:"customer"`
+	City      string `json:"city" example:"Минск"`
 }
 
 // LoginRequest is the payload for user authentication.

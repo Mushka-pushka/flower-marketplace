@@ -80,6 +80,9 @@ func run() error {
 	}
 	slog.Info("connected to PostgreSQL")
 
+	// Кэш нужен и поиску, и индексатору: после синхронизации индекса он сбрасывается.
+	cache := newSearchCache(ctx, cfg)
+
 	// SereneDB (поиск) опционален: если SERENEDB_URL пуст или база недоступна,
 	// поиск пойдёт через Postgres (fallback).
 	var searchEngine service.SearchEngine // nil: only database search
@@ -97,12 +100,11 @@ func run() error {
 			}
 
 			searchEngine = searchindex.NewClient(searchDB, embedder, cfg.SearchVectorMaxDistance)
-			go searchindex.NewIndexer(db, searchDB, embedder).Run(ctx)
+			// После каждого обновления индекса сбрасываем кэш поиска, чтобы не отдавать устаревшие результаты.
+			go searchindex.NewIndexer(db, searchDB, embedder).OnSync(cache.Invalidate).Run(ctx)
 			slog.Info("search index enabled (SereneDB)")
 		}
 	}
-
-	cache := newSearchCache(ctx, cfg)
 
 	productRepo := repository.NewProductRepository(db)
 	categoryRepo := repository.NewCategoryRepository(db)
@@ -220,6 +222,7 @@ func registerRoutes(mux *http.ServeMux, auth *middleware.Authenticator, h routeH
 	route("GET /catalog/products/{id}/reviews", h.review.ListProductReviews)
 	route("GET /catalog/search", h.search.Search)
 	route("GET /catalog/autocomplete", h.search.Suggest)
+	route("GET /catalog/cities", h.search.Cities)
 	route("GET /catalog/categories", h.category.List)
 
 	// Any authenticated user.

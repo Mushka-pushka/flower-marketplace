@@ -11,6 +11,7 @@ type Shop struct {
 	ID          uuid.UUID `json:"id" db:"id" format:"uuid"`
 	Name        string    `json:"name" db:"name"`
 	Description string    `json:"description,omitempty" db:"description"`
+	City        string    `json:"city,omitempty" db:"city"`
 	SellerID    uuid.UUID `json:"seller_id" db:"seller_id" format:"uuid"`
 	IsVerified  bool      `json:"is_verified" db:"is_verified"`
 	Rating      float64   `json:"rating" db:"rating"`

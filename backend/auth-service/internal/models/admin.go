@@ -62,6 +62,7 @@ type UserDetails struct {
 type ShopInfo struct {
 	ID         uuid.UUID `json:"id" format:"uuid"`
 	Name       string    `json:"name"`
+	City       string    `json:"city,omitempty"`
 	IsVerified bool      `json:"is_verified"`
 	Rating     float64   `json:"rating"`
 }

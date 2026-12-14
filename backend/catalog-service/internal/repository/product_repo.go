@@ -384,3 +384,27 @@ func (r *ProductRepository) GetVisibleProductsByIDs(ctx context.Context, ids []u
 	slices.SortFunc(products, func(a, b models.Product) int { return position[a.ID] - position[b.ID] })
 	return products, nil
 }
+
+// ListCities returns the cities of verified shops that have storefront products.
+func (r *ProductRepository) ListCities(ctx context.Context) ([]models.City, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT MIN(BTRIM(s.city)), COUNT(*)
+		FROM products p JOIN shops s ON s.id = p.shop_id
+		WHERE `+visibleProduct+` AND BTRIM(COALESCE(s.city, '')) <> ''
+		GROUP BY LOWER(BTRIM(s.city))
+		ORDER BY COUNT(*) DESC, MIN(BTRIM(s.city))`)
+	if err != nil {
+		return nil, fmt.Errorf("query cities: %w", err)
+	}
+	defer rows.Close()
+
+	cities := make([]models.City, 0)
+	for rows.Next() {
+		var c models.City
+		if err := rows.Scan(&c.Name, &c.ProductsCount); err != nil {
+			return nil, fmt.Errorf("scan city: %w", err)
+		}
+		cities = append(cities, c)
+	}
+	return cities, rows.Err()
+}

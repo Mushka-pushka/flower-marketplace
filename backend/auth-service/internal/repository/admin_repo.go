@@ -195,12 +195,11 @@ func (r *AdminRepository) GetUserByIDForAdmin(ctx context.Context, userID uuid.U
 func (r *AdminRepository) GetShopByID(ctx context.Context, shopID uuid.UUID) (*models.Shop, error) {
 	var shop models.Shop
 	err := r.db.QueryRow(ctx, `
-		SELECT id, name, COALESCE(description, ''), seller_id, COALESCE(is_verified, false),
-			COALESCE(rating, 0), created_at, updated_at
-		FROM shops
-		WHERE id = $1`, shopID,
+		SELECT id, name, COALESCE(description, ''), COALESCE(city, ''), seller_id,
+		       COALESCE(is_verified, false), COALESCE(rating, 0), created_at, updated_at
+		FROM shops WHERE id = $1`, shopID,
 	).Scan(
-		&shop.ID, &shop.Name, &shop.Description, &shop.SellerID, &shop.IsVerified,
+		&shop.ID, &shop.Name, &shop.Description, &shop.City, &shop.SellerID, &shop.IsVerified,
 		&shop.Rating, &shop.CreatedAt, &shop.UpdatedAt,
 	)
 	if err != nil {
@@ -212,11 +211,19 @@ func (r *AdminRepository) GetShopByID(ctx context.Context, shopID uuid.UUID) (*m
 	return &shop, nil
 }
 
-// UpdateShopName renames a shop.
-func (r *AdminRepository) UpdateShopName(ctx context.Context, shopID uuid.UUID, name string) error {
-	return execExpectingRow(ctx, r.db, ErrShopNotFound,
-		`UPDATE shops SET name = $1, updated_at = NOW() WHERE id = $2`,
-		name, shopID,
+// UpdateShopDetails renames a shop and, when city is not nil, sets its city (an empty city clears it).
+func (r *AdminRepository) UpdateShopDetails(ctx context.Context, shopID uuid.UUID, name string, city *string) error {
+	setCity, cityValue := city != nil, ""
+	if setCity {
+		cityValue = *city
+	}
+	return execExpectingRow(ctx, r.db, ErrShopNotFound, `
+		UPDATE shops
+		SET name = $1,
+		    city = CASE WHEN $2::boolean THEN NULLIF($3::text, '') ELSE city END,
+		    updated_at = NOW()
+		WHERE id = $4`,
+		name, setCity, cityValue, shopID,
 	)
 }
 

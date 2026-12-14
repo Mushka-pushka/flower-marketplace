@@ -83,6 +83,11 @@ func (s *AdminService) GetShopByID(ctx context.Context, shopID uuid.UUID) (*mode
 
 // UpdateShopName renames a shop.
 func (s *AdminService) UpdateShopName(ctx context.Context, shopID uuid.UUID, name string) error {
+	return s.UpdateShop(ctx, shopID, name, nil)
+}
+
+// UpdateShop renames a shop and, when city is given, changes its city. An empty city clears it.
+func (s *AdminService) UpdateShop(ctx context.Context, shopID uuid.UUID, name string, city *string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return invalidInput("shop name is required")
@@ -90,7 +95,15 @@ func (s *AdminService) UpdateShopName(ctx context.Context, shopID uuid.UUID, nam
 	if utf8.RuneCountInString(name) > maxShopNameLen {
 		return invalidInput(fmt.Sprintf("shop name must be at most %d characters", maxShopNameLen))
 	}
-	return s.adminRepo.UpdateShopName(ctx, shopID, name)
+	var normalized *string
+	if city != nil {
+		c, err := normalizeCity(*city)
+		if err != nil {
+			return err
+		}
+		normalized = &c
+	}
+	return s.adminRepo.UpdateShopDetails(ctx, shopID, name, normalized)
 }
 
 // GetShopIDBySellerID returns the ID of the seller's shop.

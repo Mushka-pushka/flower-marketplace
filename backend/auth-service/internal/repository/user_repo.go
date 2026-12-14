@@ -32,7 +32,7 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 }
 
 // CreateSellerWithShop atomically creates a seller, their shop and links them.
-func (r *UserRepository) CreateSellerWithShop(ctx context.Context, user *models.User, shopName string) (uuid.UUID, error) {
+func (r *UserRepository) CreateSellerWithShop(ctx context.Context, user *models.User, shopName, city string) (uuid.UUID, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("begin transaction: %w", err)
@@ -45,9 +45,9 @@ func (r *UserRepository) CreateSellerWithShop(ctx context.Context, user *models.
 
 	shopID := uuid.New()
 	_, err = tx.Exec(ctx, `
-		INSERT INTO shops (id, seller_id, name, is_verified, rating, created_at, updated_at)
-		VALUES ($1, $2, $3, false, 0, NOW(), NOW())`,
-		shopID, user.ID, shopName,
+		INSERT INTO shops (id, seller_id, name, city, is_verified, rating, created_at, updated_at)
+		VALUES ($1, $2, $3, NULLIF($4, ''), false, 0, NOW(), NOW())`,
+		shopID, user.ID, shopName, city,
 	)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("insert shop: %w", err)

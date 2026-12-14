@@ -144,3 +144,8 @@ func normalizeSearch(req *models.SearchRequest) (*models.SearchRequest, error) {
 	n.Limit, n.Offset = normalizePage(n.Limit, n.Offset, defaultSearchLimit, maxSearchLimit)
 	return &n, nil
 }
+
+// Cities returns the cities that can be used in the search filter.
+func (s *SearchService) Cities(ctx context.Context) ([]models.City, error) {
+	return s.products.ListCities(ctx)
+}
