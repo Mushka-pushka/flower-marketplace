@@ -136,7 +136,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-4 border border-gray-100 dark:border-gray-700 transition-colors">
       <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 items-start sm:items-end">
         {/* Категория */}
-        <div className="w-full sm:flex-1 sm:min-w-[150px]">
+        <div className="w-full sm:flex-1 sm:min-w-37.5">
           <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Категория</label>
           <select
             value={selectedCategory}
@@ -152,7 +152,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
         </div>
 
         {/* Город */}
-        <div className="w-full sm:flex-1 sm:min-w-[150px]">
+        <div className="w-full sm:flex-1 sm:min-w-37.5">
           <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Город</label>
           <select
             value={cityValue}
@@ -172,7 +172,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
         </div>
 
         {/* Цена от */}
-        <div className="w-full sm:flex-1 sm:min-w-[100px]">
+        <div className="w-full sm:flex-1 sm:min-w-25">
           <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Цена от</label>
           <input
             type="text"
@@ -184,7 +184,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
         </div>
 
         {/* Цена до */}
-        <div className="w-full sm:flex-1 sm:min-w-[100px]">
+        <div className="w-full sm:flex-1 sm:min-w-25">
           <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Цена до</label>
           <input
             type="text"
@@ -196,7 +196,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
         </div>
 
         {/* Сортировка */}
-        <div className="w-full sm:flex-1 sm:min-w-[150px]">
+        <div className="w-full sm:flex-1 sm:min-w-37.5">
           <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Сортировка</label>
           <select
             value={sortBy}
