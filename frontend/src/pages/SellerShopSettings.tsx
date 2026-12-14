@@ -5,23 +5,21 @@ import {
   FaCheckCircle,
   FaPaperPlane,
   FaExclamationCircle,
+  FaMapMarkerAlt,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
-import { updateShopName, getShopInfo, requestShopVerification } from '../api/admin.api'
+import { updateShop, getShopInfo, requestShopVerification } from '../api/admin.api'
+import type { ShopInfo } from '../api/admin.api'
 import { toast } from 'react-hot-toast'
 
 const SellerShopSettings = () => {
     const { user, updateUser } = useAuth()
     const [shopName, setShopName] = useState('')
+    const [city, setCity] = useState('')
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [requesting, setRequesting] = useState(false)
-    const [shopInfo, setShopInfo] = useState<{
-        id: string
-        name: string
-        is_verified: boolean
-        rating: number
-    } | null>(null)
+    const [shopInfo, setShopInfo] = useState<ShopInfo | null>(null)
 
     const [verificationRequested, setVerificationRequested] = useState(() => {
         return localStorage.getItem('shop_verification_requested') === '1'
@@ -33,7 +31,8 @@ const SellerShopSettings = () => {
                 const data = await getShopInfo()
                 setShopInfo(data)
                 setShopName(data.name)
-                
+                setCity(data.city ?? '')
+
                 if (data.is_verified) {
                     localStorage.removeItem('shop_verification_requested')
                     setVerificationRequested(false)
@@ -57,15 +56,16 @@ const SellerShopSettings = () => {
 
         setSaving(true)
         try {
-            const result = await updateShopName(shopName.trim())
-            setShopInfo(prev => prev ? { ...prev, name: result.shop_name } : null)
+            const result = await updateShop({ name: shopName.trim(), city: city.trim() })
+            setShopInfo(prev => prev ? { ...prev, name: result.shop_name, city: result.shop_city } : null)
+            setCity(result.shop_city ?? '')
             if (user) {
                 updateUser({ shop_name: result.shop_name })
             }
-            toast.success('Название магазина обновлено!')
+            toast.success('Данные магазина обновлены!')
         } catch (error) {
-            console.error('Ошибка обновления названия:', error)
-            toast.error('Не удалось обновить название магазина')
+            console.error('Ошибка обновления магазина:', error)
+            toast.error('Не удалось обновить данные магазина')
         } finally {
             setSaving(false)
         }
@@ -80,10 +80,10 @@ const SellerShopSettings = () => {
         try {
             await requestShopVerification()
             toast.success('Заявка отправлена! Ожидайте проверки администратором.')
-            
+
             localStorage.setItem('shop_verification_requested', '1')
             setVerificationRequested(true)
-            
+
             const data = await getShopInfo()
             setShopInfo(data)
         } catch (error: any) {
@@ -172,6 +172,25 @@ const SellerShopSettings = () => {
                         </p>
                     </div>
 
+                    <div>
+                        <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1">
+                            <span className="inline-flex items-center gap-1.5">
+                                <FaMapMarkerAlt className="text-[#8A9A86]" /> Город
+                            </span>
+                        </label>
+                        <input
+                            type="text"
+                            value={city}
+                            onChange={(e) => setCity(e.target.value)}
+                            className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition"
+                            placeholder="Например, Минск"
+                            maxLength={100}
+                        />
+                        <p className="text-xs text-gray-400 mt-1">
+                            Покупатели смогут найти ваши товары, выбрав город в фильтре каталога
+                        </p>
+                    </div>
+
                     <button
                         type="submit"
                         disabled={saving}
@@ -183,7 +202,7 @@ const SellerShopSettings = () => {
 
                 {shopInfo && (
                     <div className="mt-6 pt-6 border-t border-gray-100 dark:border-gray-700">
-                        <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
                             <div>
                                 <span className="text-gray-400">ID магазина:</span>
                                 <p className="text-[#1C1C1C] dark:text-gray-100 font-medium">{shopInfo.id.slice(0, 8)}...</p>
@@ -191,6 +210,10 @@ const SellerShopSettings = () => {
                             <div>
                                 <span className="text-gray-400">Рейтинг:</span>
                                 <p className="text-[#1C1C1C] dark:text-gray-100 font-medium">{shopInfo.rating || 'Нет оценок'}</p>
+                            </div>
+                            <div>
+                                <span className="text-gray-400">Город:</span>
+                                <p className="text-[#1C1C1C] dark:text-gray-100 font-medium">{shopInfo.city || 'Не указан'}</p>
                             </div>
                         </div>
                     </div>

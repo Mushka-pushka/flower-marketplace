@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { FaFilter, FaUndo } from 'react-icons/fa'
-import { getCategories } from '../../api/catalog.api'
-import type { Category } from '../../api/catalog.api'
+import { getCategories, getCities } from '../../api/catalog.api'
+import type { Category, City } from '../../api/catalog.api'
 import type { ReactElement } from 'react'
 
 interface FiltersProps {
   onFilter: (filters: {
     category?: string
+    city?: string
     minPrice?: number
     maxPrice?: number
     sortBy?: string
   }) => void
   initialFilters?: {
     category?: string
+    city?: string
     minPrice?: number
     maxPrice?: number
     sortBy?: string
@@ -22,7 +24,9 @@ interface FiltersProps {
 const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
   const [categories, setCategories] = useState<Category[]>([])
   const [loadingCategories, setLoadingCategories] = useState(true)
+  const [cities, setCities] = useState<City[]>([])
   const [selectedCategory, setSelectedCategory] = useState(initialFilters.category || '')
+  const [selectedCity, setSelectedCity] = useState(initialFilters.city || '')
   const [minPrice, setMinPrice] = useState(initialFilters.minPrice?.toString() || '')
   const [maxPrice, setMaxPrice] = useState(initialFilters.maxPrice?.toString() || '')
   const [sortBy, setSortBy] = useState(initialFilters.sortBy || 'relevance')
@@ -44,7 +48,14 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
   }, [])
 
   useEffect(() => {
+    getCities()
+      .then((data) => setCities(Array.isArray(data) ? data : []))
+      .catch(() => setCities([]))
+  }, [])
+
+  useEffect(() => {
     setSelectedCategory(initialFilters.category || '')
+    setSelectedCity(initialFilters.city || '')
     setMinPrice(initialFilters.minPrice?.toString() || '')
     setMaxPrice(initialFilters.maxPrice?.toString() || '')
     setSortBy(initialFilters.sortBy || 'relevance')
@@ -53,6 +64,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
   const applyFilters = () => {
     onFilter({
       category: selectedCategory || undefined,
+      city: selectedCity || undefined,
       minPrice: minPrice ? Number(minPrice) : undefined,
       maxPrice: maxPrice ? Number(maxPrice) : undefined,
       sortBy: sortBy || undefined,
@@ -61,11 +73,13 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
 
   const resetFilters = () => {
     setSelectedCategory('')
+    setSelectedCity('')
     setMinPrice('')
     setMaxPrice('')
     setSortBy('relevance')
     onFilter({
       category: '',
+      city: '',
       minPrice: undefined,
       maxPrice: undefined,
       sortBy: 'relevance',
@@ -77,6 +91,9 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
       setter(value)
     }
   }
+
+  const cityValue =
+    cities.find((c) => c.name.toLowerCase() === selectedCity.toLowerCase())?.name ?? selectedCity
 
   const renderCategories = () => {
     const parents = categories.filter((c) => !c.parent_id)
@@ -90,7 +107,7 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
           {parent.name}
         </option>
       )
-      
+
       children
         .filter((c) => c.parent_id === parent.id)
         .forEach((child) => {
@@ -131,6 +148,26 @@ const Filters = ({ onFilter, initialFilters = {} }: FiltersProps) => {
               {loadingCategories ? 'Загрузка категорий...' : 'Все категории'}
             </option>
             {!loadingCategories && renderCategories()}
+          </select>
+        </div>
+
+        {/* Город */}
+        <div className="w-full sm:flex-1 sm:min-w-[150px]">
+          <label className="block text-sm font-medium text-[#1C1C1C] dark:text-gray-100 mb-1.5">Город</label>
+          <select
+            value={cityValue}
+            onChange={(e) => setSelectedCity(e.target.value)}
+            className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#8A9A86] transition bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 text-sm"
+          >
+            <option value="">Все города</option>
+            {cities.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name} ({c.products_count})
+              </option>
+            ))}
+            {cityValue && !cities.some((c) => c.name === cityValue) && (
+              <option value={cityValue}>{cityValue}</option>
+            )}
           </select>
         </div>
 

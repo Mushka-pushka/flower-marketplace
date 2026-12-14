@@ -31,6 +31,7 @@ export interface RegisterRequest {
   last_name: string
   phone?: string
   role?: 'customer' | 'seller'
+  city?: string
 }
 
 // Регистрация

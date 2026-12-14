@@ -55,6 +55,11 @@ export interface AutocompleteSuggestion {
   score: number
 }
 
+export interface City {
+  name: string
+  products_count: number
+}
+
 export interface DeliveryAddress {
   id: string
   user_id: string
@@ -129,6 +134,7 @@ export const getCategories = async (withCount = false): Promise<Category[]> =>
 export const searchProducts = async (params: {
   q?: string
   category?: string // slug категории
+  city?: string
   tags?: string
   min_price?: number
   max_price?: number
@@ -143,6 +149,8 @@ export const getProductById = async (idOrSlug: string): Promise<Product> =>
 
 export const getAutocomplete = async (query: string, limit?: number): Promise<AutocompleteSuggestion[]> =>
   (await client.get('/catalog/autocomplete', { params: { q: query, limit } })).data
+
+export const getCities = async (): Promise<City[]> => (await client.get('/catalog/cities')).data
 
 // ---- Адреса ----
 export const getAddresses = async (): Promise<DeliveryAddress[]> =>

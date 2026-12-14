@@ -17,6 +17,7 @@ const Register = () => {
     last_name: '',
     phone: '',
     role: 'customer' as 'customer' | 'seller',
+    city: '',
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -44,12 +45,19 @@ const Register = () => {
   }
 
   const registerError = (err: unknown) => {
-    if (axios.isAxiosError(err) && err.response) {
-      if (err.response.status === 409) return 'Пользователь с таким email уже зарегистрирован'
-      if (err.response.status === 400) return 'Проверьте введённые данные (пароль не короче 6 символов)'
+  if (axios.isAxiosError(err) && err.response) {
+    const data = err.response.data as { error?: string; code?: number } | undefined
+    const msg = (data?.error || '').toLowerCase()
+    if (err.response.status === 409) {
+      if (msg.includes('phone')) return 'Пользователь с таким телефоном уже зарегистрирован'
+      if (msg.includes('email')) return 'Пользователь с таким email уже зарегистрирован'
+      return 'Пользователь с такими данными уже зарегистрирован'
     }
-    return 'Не удалось зарегистрироваться. Попробуйте позже'
+    if (err.response.status === 400) return 'Проверьте введённые данные (пароль не короче 6 символов)'
+    if (err.response.status === 413) return 'Слишком большой запрос'
   }
+  return 'Не удалось зарегистрироваться. Попробуйте позже'
+}
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -69,6 +77,7 @@ const Register = () => {
         last_name: form.last_name,
         phone: form.phone,
         role: form.role,
+        city: form.role === 'seller' ? form.city.trim() || undefined : undefined,
       })
       
       try {
@@ -211,6 +220,23 @@ const Register = () => {
             </p>
           )}
         </div>
+                {form.role === 'seller' && (
+          <div className="mb-6">
+            <label className="block text-[#1C1C1C] dark:text-gray-100 text-sm font-medium mb-1">Город магазина</label>
+            <input
+              type="text"
+              name="city"
+              value={form.city}
+              onChange={handleChange}
+              maxLength={100}
+              placeholder="Например, Минск"
+              className={inputClass}
+            />
+            <p className="text-xs text-gray-400 mt-1.5">
+              Покупатели смогут отфильтровать каталог по городу. Город можно изменить в настройках магазина.
+            </p>
+          </div>
+        )}
         <button
           type="submit"
           disabled={loading}

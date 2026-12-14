@@ -30,6 +30,7 @@ const Catalog = () => {
   // Читаем состояние прямо из URL (источник правды)
   const q = searchParams.get('q') || ''
   const category = searchParams.get('category') || ''
+  const city = searchParams.get('city') || ''
   const minPrice = searchParams.get('minPrice') ? Number(searchParams.get('minPrice')) : undefined
   const maxPrice = searchParams.get('maxPrice') ? Number(searchParams.get('maxPrice')) : undefined
   const rawSortBy = searchParams.get('sortBy')
@@ -47,6 +48,7 @@ const Catalog = () => {
         const params = {
           q: q || undefined,
           category: category || undefined,
+          city: city || undefined,
           min_price: minPrice,
           max_price: maxPrice,
           sort_by: sortBy !== 'relevance' ? sortBy : undefined,
@@ -76,7 +78,7 @@ const Catalog = () => {
     return () => {
       cancelled = true
     }
-  }, [q, category, minPrice, maxPrice, sortBy, offset])
+  }, [q, category, city, minPrice, maxPrice, sortBy, offset])
 
   const openModal = (productId: string) => {
     setSelectedProductId(productId)
@@ -92,13 +94,14 @@ const Catalog = () => {
 
   const handleFilter = (newFilters: {
     category?: string
+    city?: string
     minPrice?: number
     maxPrice?: number
     sortBy?: SortBy
   }) => {
-    // Не трогаем q, сохраняем поиск при фильтрации
     updateParams({
       category: newFilters.category !== undefined ? newFilters.category : category,
+      city: newFilters.city !== undefined ? newFilters.city : city,
       minPrice: newFilters.minPrice !== undefined ? newFilters.minPrice : minPrice,
       maxPrice: newFilters.maxPrice !== undefined ? newFilters.maxPrice : maxPrice,
       sortBy: newFilters.sortBy !== undefined ? newFilters.sortBy : sortBy,
@@ -144,6 +147,7 @@ const Catalog = () => {
         }}
         initialFilters={{
           category: category,
+          city: city,
           minPrice: minPrice,
           maxPrice: maxPrice,
           sortBy: sortBy,
@@ -157,9 +161,9 @@ const Catalog = () => {
         <div className="text-center py-12 text-red-500">{error}</div>
       ) : products.length === 0 ? (
         <div className="text-center py-12 mt-6">
-          <p className="text-gray-400 text-lg">{q || category ? 'Ничего не найдено' : 'Товаров не найдено'}</p>
+          <p className="text-gray-400 text-lg">{q || category || city ? 'Ничего не найдено' : 'Товаров не найдено'}</p>
           <p className="text-gray-400 text-sm mt-2">
-            {q || category
+            {q || category || city
               ? 'Попробуйте изменить параметры поиска или фильтра'
               : 'Попробуйте изменить параметры фильтра'}
           </p>

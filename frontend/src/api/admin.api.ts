@@ -83,12 +83,29 @@ export const adminVerifySeller = async (shopId: string, verify: boolean): Promis
 }
 
 // УПРАВЛЕНИЕ МАГАЗИНОМ (ДЛЯ ПРОДАВЦА)
-export const updateShopName = async (name: string): Promise<{ shop_id: string; shop_name: string }> => {
-  const response = await client.put('/admin/shop', { name })
+export interface ShopInfo {
+  id: string
+  name: string
+  city?: string
+  is_verified: boolean
+  rating: number
+}
+
+export interface UpdatedShop {
+  shop_id: string
+  shop_name: string
+  shop_city?: string
+}
+
+// city: не передан — город не меняется, пустая строка — город очищается
+export const updateShop = async (data: { name: string; city?: string }): Promise<UpdatedShop> => {
+  const response = await client.put('/admin/shop', data)
   return response.data
 }
 
-export const getShopInfo = async (): Promise<{ id: string; name: string; is_verified: boolean; rating: number }> => {
+export const updateShopName = (name: string): Promise<UpdatedShop> => updateShop({ name })
+
+export const getShopInfo = async (): Promise<ShopInfo> => {
   const response = await client.get('/admin/shop')
   return response.data
 }
