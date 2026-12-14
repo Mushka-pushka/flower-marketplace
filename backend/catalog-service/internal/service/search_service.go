@@ -20,6 +20,7 @@ const (
 	defaultSuggestions = 10
 	maxSuggestions     = 20
 	engineTimeout      = 3 * time.Second
+	maxCityLength      = 100
 )
 
 // SearchEngine is an optional full-text index. The service falls back to the database when it fails.
@@ -117,6 +118,10 @@ func normalizeSearch(req *models.SearchRequest) (*models.SearchRequest, error) {
 	if n.Tags, err = normalizeTags(n.Tags); err != nil {
 		return nil, err
 	}
+	if n.City, err = limitText("city", n.City, maxCityLength); err != nil {
+		return nil, err
+	}
+	n.City = strings.ToLower(strings.Join(strings.Fields(n.City), " "))
 
 	if n.MinPrice != nil && *n.MinPrice < 0 {
 		return nil, invalidInput("min_price cannot be negative")

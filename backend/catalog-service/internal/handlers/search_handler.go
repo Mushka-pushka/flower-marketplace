@@ -26,6 +26,7 @@ func NewSearchHandler(search *service.SearchService) *SearchHandler {
 // @Produce      json
 // @Param        q         query string  false "Поисковый запрос"
 // @Param        category  query string  false "Slug категории"
+// @Param        city query string false "Город магазина"
 // @Param        tags      query string  false "Теги через запятую"
 // @Param        min_price query number  false "Минимальная цена"
 // @Param        max_price query number  false "Максимальная цена"
@@ -44,6 +45,7 @@ func (h *SearchHandler) Search(w http.ResponseWriter, r *http.Request) {
 	req := models.SearchRequest{
 		Query:    query.Get("q"),
 		Category: query.Get("category"),
+		City:     query.Get("city"),
 		SortBy:   query.Get("sort_by"),
 		Limit:    limit,
 		Offset:   offset,

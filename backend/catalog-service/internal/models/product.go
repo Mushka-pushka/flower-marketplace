@@ -85,6 +85,7 @@ type UpdateProductRequest struct {
 type SearchRequest struct {
 	Query    string   `form:"query" json:"query"`
 	Category string   `form:"category" json:"category"`
+	City     string   `form:"city" json:"city"`
 	Tags     []string `form:"tags" json:"tags"`
 	MinPrice *float64 `form:"min_price" json:"min_price"`
 	MaxPrice *float64 `form:"max_price" json:"max_price"`

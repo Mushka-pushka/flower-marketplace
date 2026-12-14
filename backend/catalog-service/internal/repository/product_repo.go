@@ -238,6 +238,9 @@ func (r *ProductRepository) SearchProducts(ctx context.Context, req *models.Sear
 	if req.Category != "" {
 		b.where("p.category_id IN (SELECT id FROM categories WHERE slug = " + b.arg(req.Category) + ")")
 	}
+	if req.City != "" {
+		b.where("LOWER(BTRIM(s.city)) = " + b.arg(req.City))
+	}
 	if len(req.Tags) > 0 {
 		b.where("EXISTS (SELECT 1 FROM unnest(p.tags) t WHERE LOWER(t) = ANY(" + b.arg(lowerAll(req.Tags)) + "::text[]))")
 	}

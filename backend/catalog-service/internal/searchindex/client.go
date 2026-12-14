@@ -220,6 +220,9 @@ func filterConditions(req *models.SearchRequest, arg func(any) string) []string 
 	if req.Category != "" {
 		conds = append(conds, "category_slug = "+arg(req.Category))
 	}
+	if req.City != "" {
+		conds = append(conds, "city = "+arg(req.City))
+	}
 	if req.MinPrice != nil {
 		conds = append(conds, "price >= "+arg(*req.MinPrice))
 	}

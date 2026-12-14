@@ -21,7 +21,8 @@ const documentsSQL = `
 	SELECT p.id::text, p.name, c.slug,
 	       COALESCE(array_to_string(p.tags, ','), ''),
 	       p.name || ' ' || COALESCE(p.description, '') || ' ' || COALESCE(array_to_string(p.tags, ' '), '') || ' ' || c.name,
-	       p.price::float8, p.stock, COALESCE(p.rating, 0)::float8, COALESCE(p.views_count, 0), p.created_at
+	       p.price::float8, p.stock, COALESCE(p.rating, 0)::float8, COALESCE(p.views_count, 0), p.created_at,
+	       COALESCE(BTRIM(s.city), '')
 	FROM products p
 	JOIN categories c ON c.id = p.category_id
 	JOIN shops s ON s.id = p.shop_id
@@ -30,25 +31,26 @@ const documentsSQL = `
 const upsertAssignments = `
 		name = EXCLUDED.name, category_slug = EXCLUDED.category_slug, tags_csv = EXCLUDED.tags_csv,
 		search_text = EXCLUDED.search_text, price = EXCLUDED.price, stock = EXCLUDED.stock,
-		rating = EXCLUDED.rating, views_count = EXCLUDED.views_count, created_at = EXCLUDED.created_at`
+		rating = EXCLUDED.rating, views_count = EXCLUDED.views_count, created_at = EXCLUDED.created_at,
+		city = EXCLUDED.city`
 
 // upsertLightSQL leaves the stored vector untouched.
 const upsertLightSQL = `
-	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at, city)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	ON CONFLICT (id) DO UPDATE SET` + upsertAssignments
 
 // upsertVectorSQL has one %s for the vector literal.
 const upsertVectorSQL = `
-	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at, emb)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, %s)
+	INSERT INTO products_search (id, name, category_slug, tags_csv, search_text, price, stock, rating, views_count, created_at, city, emb)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, %s)
 	ON CONFLICT (id) DO UPDATE SET` + upsertAssignments + `, emb = EXCLUDED.emb`
 
 type document struct {
-	id, name, slug, tags, text string
-	price, rating              float64
-	stock, views               int
-	createdAt                  time.Time
+	id, name, slug, tags, text, city string
+	price, rating                    float64
+	stock, views                     int
+	createdAt                        time.Time
 }
 
 // Indexer applies the product changes queued by database triggers to the SereneDB index.
@@ -204,7 +206,7 @@ func (i *Indexer) upsert(ctx context.Context, d document, vector string) error {
 		query = fmt.Sprintf(upsertVectorSQL, vector)
 	}
 	_, err := i.index.Exec(ctx, query, d.id, d.name, d.slug, d.tags, d.text,
-		d.price, d.stock, d.rating, d.views, d.createdAt.Format("2006-01-02 15:04:05"))
+		d.price, d.stock, d.rating, d.views, d.createdAt.Format("2006-01-02 15:04:05"), strings.ToLower(d.city))
 	if err != nil {
 		return fmt.Errorf("write product to search index: %w", err)
 	}
@@ -245,7 +247,7 @@ func loadDocuments(ctx context.Context, tx pgx.Tx, ids []string) ([]document, er
 	var docs []document
 	for rows.Next() {
 		var d document
-		if err := rows.Scan(&d.id, &d.name, &d.slug, &d.tags, &d.text, &d.price, &d.stock, &d.rating, &d.views, &d.createdAt); err != nil {
+		if err := rows.Scan(&d.id, &d.name, &d.slug, &d.tags, &d.text, &d.price, &d.stock, &d.rating, &d.views, &d.createdAt, &d.city); err != nil {
 			return nil, fmt.Errorf("scan product for indexing: %w", err)
 		}
 		docs = append(docs, d)

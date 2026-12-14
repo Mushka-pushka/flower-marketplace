@@ -15,12 +15,17 @@ func TestFilterConditionsUseArguments(t *testing.T) {
 		return fmt.Sprintf("$%d", len(args))
 	}
 	lowest := 10.0
-	req := &models.SearchRequest{Tags: []string{"розы", "8 марта"}, Category: "roses", MinPrice: &lowest}
+	req := &models.SearchRequest{
+		Tags:     []string{"розы", "8 марта"},
+		Category: "roses",
+		City:     "бобруйск",
+		MinPrice: &lowest,
+	}
 	sql := strings.Join(filterConditions(req, arg), " AND ")
-	if strings.Contains(sql, "розы") || strings.Contains(sql, "roses") || strings.Contains(sql, "марта") {
+	if strings.Contains(sql, "розы") || strings.Contains(sql, "roses") || strings.Contains(sql, "марта") || strings.Contains(sql, "бобруйск") {
 		t.Errorf("user values must be passed as arguments: %s", sql)
 	}
-	if len(args) != 4 {
-		t.Errorf("want 4 arguments, got %v", args)
+	if len(args) != 5 {
+		t.Errorf("want 5 arguments, got %v", args)
 	}
 }
