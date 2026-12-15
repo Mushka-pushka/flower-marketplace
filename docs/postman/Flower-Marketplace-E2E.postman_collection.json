@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8a7e27ae-2632-47d7-9fc5-f768a0f5dd7b",
     "name": "Flower Marketplace - E2E",
-    "description": "End-to-end scenarios through the API gateway. Select the 'Flower Marketplace (local)' environment, then run folders 0-4 in order with the Collection Runner. Folders 5-8 (seller cancel and refund, pending cancel, seller contacts, 413) need folders 0-2 to be run first in the same environment. Folders 9-10 (shop city, city filter, city list) need folders 0-1 to be run first.",
+    "description": "End-to-end scenarios through the API gateway. Select the 'Flower Marketplace (local)' environment, then run folders 0-4 in order with the Collection Runner. Folders 5-8 (seller cancel and refund, pending cancel, seller contacts, 413) need folders 0-2 to be run first in the same environment. Folders 9-11 (shop city, city filter, city list) need folders 0-1 to be run first. Folder 11 compares the SereneDB analytics with the PostgreSQL reports.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "58850372"
   },
@@ -5458,6 +5458,549 @@
                 "seller",
                 "products",
                 "{{newProductId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11. Analytics on SereneDB",
+      "description": "Needs folders 0-2 (the seller has orders, the admin is logged in) and SERENEDB_URL in the order-service environment; without it the endpoints return 404. Totals are compared with the existing PostgreSQL reports (dynamics and statuses).",
+      "item": [
+        {
+          "name": "11.01 Seller trend, 7 days: shape, calendar grid and window math",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('7 consecutive calendar days', () => { pm.expect(j).to.have.lengthOf(7); for (let i = 1; i < j.length; i++) { pm.expect((Date.parse(j[i].date) - Date.parse(j[i - 1].date)) / 86400000).to.eql(1); } });",
+                  "pm.test('every day has the expected fields', () => j.forEach(d => { ['date', 'orders_count', 'revenue', 'running_revenue', 'moving_average_7d'].forEach(k => pm.expect(d).to.have.property(k)); pm.expect(d.orders_count).to.be.at.least(0); pm.expect(d.revenue).to.be.at.least(0); }));",
+                  "pm.test('running revenue is the cumulative sum', () => { let sum = 0; j.forEach(d => { sum += d.revenue; pm.expect(d.running_revenue).to.be.closeTo(sum, 0.011); }); });",
+                  "pm.test('moving average is the mean of the last 7 days (fewer at the start)', () => j.forEach((d, i) => { const w = j.slice(Math.max(0, i - 6), i + 1); const avg = w.reduce((s, x) => s + x.revenue, 0) / w.length; pm.expect(d.moving_average_7d).to.be.closeTo(avg, 0.011); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/trend?days=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "trend"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "7"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.02 Seller trend without days returns 30 days",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('30 days by default', () => pm.expect(pm.response.json()).to.have.lengthOf(30));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/trend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "trend"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.03 Seller trend: days above the limit is clamped to 365",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('365 days', () => pm.expect(pm.response.json()).to.have.lengthOf(365));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/trend?days=1000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "trend"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "1000"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.04 Existing dynamics, 365 days (remember the totals)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.environment.set('dynRevenue', String(j.reduce((s, d) => s + d.revenue, 0)));",
+                  "pm.environment.set('dynOrders', String(j.reduce((s, d) => s + d.orders_count, 0)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/dynamics?days=365",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "dynamics"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "365"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.05 Trend on SereneDB gives the same totals as the PostgreSQL dynamics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('revenue matches', () => pm.expect(j.reduce((s, d) => s + d.revenue, 0)).to.be.closeTo(Number(pm.environment.get('dynRevenue')), 0.011));",
+                  "pm.test('orders count matches', () => pm.expect(j.reduce((s, d) => s + d.orders_count, 0)).to.eql(Number(pm.environment.get('dynOrders'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/trend?days=365",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "trend"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "365"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.06 Existing order counts by status (remember the totals)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json(); const totals = {}; j.forEach(s => { totals[s.status] = s.count; });",
+                  "pm.environment.set('statusTotals', JSON.stringify(totals));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/statuses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "statuses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.07 Status by day (PIVOT): fixed columns and the same totals as the statuses report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const statuses = ['pending', 'paid', 'confirmed', 'preparing', 'packing', 'delivery', 'delivered', 'cancelled'];",
+                  "pm.test('every day lists all 8 statuses with non-negative counts', () => j.forEach(d => { pm.expect(d.date).to.match(/^\\d{4}-\\d{2}-\\d{2}$/); pm.expect(Object.keys(d.counts).sort()).to.eql(statuses.slice().sort()); statuses.forEach(s => pm.expect(d.counts[s]).to.be.at.least(0)); }));",
+                  "pm.test('days are in ascending order', () => { for (let i = 1; i < j.length; i++) { pm.expect(j[i].date > j[i - 1].date).to.be.true; } });",
+                  "const totals = JSON.parse(pm.environment.get('statusTotals'));",
+                  "pm.test('per-status sums equal the statuses report (the fixed list covers every status)', () => { Object.keys(totals).forEach(s => { pm.expect(j.reduce((sum, d) => sum + (d.counts[s] || 0), 0), s).to.eql(totals[s]); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/status-days?days=365",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "status-days"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "365"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.08 Admin report by city and category (ROLLUP): levels and subtotals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const total = j.filter(r => r.level === 'total'); const cities = j.filter(r => r.level === 'city'); const cats = j.filter(r => r.level === 'category');",
+                  "const sum = (rows, k) => rows.reduce((s, r) => s + r[k], 0);",
+                  "pm.test('levels are valid', () => j.forEach(r => pm.expect(r.level).to.be.oneOf(['category', 'city', 'total'])));",
+                  "pm.test('exactly one total row and it is the last', () => { pm.expect(total).to.have.lengthOf(1); pm.expect(j[j.length - 1].level).to.eql('total'); });",
+                  "pm.test('null fields match the level', () => { total.forEach(r => { pm.expect(r.city).to.be.null; pm.expect(r.category).to.be.null; }); cities.forEach(r => { pm.expect(r.city).to.be.a('string'); pm.expect(r.category).to.be.null; }); cats.forEach(r => { pm.expect(r.city).to.be.a('string'); pm.expect(r.category).to.be.a('string'); }); });",
+                  "pm.test('total revenue equals the sum of the cities', () => pm.expect(total[0].revenue).to.be.closeTo(sum(cities, 'revenue'), 0.011));",
+                  "pm.test('total orders equal the sum of the cities (an order belongs to one shop)', () => pm.expect(total[0].orders_count).to.eql(sum(cities, 'orders_count')));",
+                  "pm.test('city revenue equals the sum of its categories', () => cities.forEach(c => pm.expect(c.revenue).to.be.closeTo(sum(cats.filter(x => x.city === c.city), 'revenue'), 0.011)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/admin/sales-by-city?days=365",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "admin",
+                "sales-by-city"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "365"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.09 Seller cannot open the admin report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sellerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/admin/sales-by-city",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "admin",
+                "sales-by-city"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.10 Customer cannot open the seller trend",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/trend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "trend"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.11 Customer cannot open status by day",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/seller/status-days",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "seller",
+                "status-days"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11.12 Admin report without a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/admin/sales-by-city",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "admin",
+                "sales-by-city"
               ]
             }
           },
