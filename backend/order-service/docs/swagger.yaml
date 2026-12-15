@@ -361,6 +361,19 @@ definitions:
       total_sold:
         type: integer
     type: object
+  models.SalesByCity:
+    properties:
+      category:
+        type: string
+      city:
+        type: string
+      level:
+        type: string
+      orders_count:
+        type: integer
+      revenue:
+        type: number
+    type: object
   models.SalesDay:
     properties:
       date:
@@ -368,6 +381,19 @@ definitions:
       orders_count:
         type: integer
       revenue:
+        type: number
+    type: object
+  models.SalesTrendDay:
+    properties:
+      date:
+        type: string
+      moving_average_7d:
+        type: number
+      orders_count:
+        type: integer
+      revenue:
+        type: number
+      running_revenue:
         type: number
     type: object
   models.SellerAnalytics:
@@ -382,6 +408,16 @@ definitions:
         type: integer
       total_revenue:
         type: number
+    type: object
+  models.StatusDay:
+    properties:
+      counts:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      date:
+        type: string
     type: object
   models.StatusHistory:
     properties:
@@ -429,6 +465,38 @@ info:
   title: Flower Marketplace Order Service API
   version: "1.0"
 paths:
+  /analytics/admin/sales-by-city:
+    get:
+      description: Выручка платформы по городам магазинов и категориям товаров с подытогами
+        по городу и общим итогом (без pending и cancelled)
+      parameters:
+      - default: 30
+        description: За сколько последних дней (1–365)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.SalesByCity'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Выручка по городам и категориям
+      tags:
+      - analytics
   /analytics/dynamics:
     get:
       description: Количество заказов и выручка магазина по дням (без pending и cancelled)
@@ -513,6 +581,69 @@ paths:
       security:
       - Bearer: []
       summary: Сводка продавца
+      tags:
+      - analytics
+  /analytics/seller/status-days:
+    get:
+      description: Количество заказов магазина по каждому дню и статусу (сводная таблица)
+      parameters:
+      - default: 30
+        description: За сколько последних дней (1–365)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.StatusDay'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Заказы по дням и статусам
+      tags:
+      - analytics
+  /analytics/seller/trend:
+    get:
+      description: Заказы и выручка магазина по каждому дню (включая дни без продаж),
+        накопительная выручка и скользящее среднее за 7 дней
+      parameters:
+      - default: 30
+        description: За сколько последних дней (1–365)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.SalesTrendDay'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Динамика продаж с трендом
       tags:
       - analytics
   /analytics/statuses:
