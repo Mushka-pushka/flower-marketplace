@@ -95,3 +95,6 @@ func vectorLiteral(v []float32) (string, error) {
 	fmt.Fprintf(&b, "]::FLOAT[%d]", EmbeddingDim)
 	return b.String(), nil
 }
+
+// VectorLiteral formats a vector as a SereneDB array literal (numbers only, safe for SQL text).
+func VectorLiteral(v []float32) (string, error) { return vectorLiteral(v) }

@@ -28,6 +28,7 @@ import (
 	httpSwagger "github.com/swaggo/http-swagger"
 
 	_ "github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/docs"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/assistant"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/config"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/handlers"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/middleware"
@@ -83,6 +84,8 @@ func run() error {
 	// Кэш нужен и поиску, и индексатору: после синхронизации индекса он сбрасывается.
 	cache := newSearchCache(ctx, cfg)
 
+	var assistantHandler *assistant.Handler
+
 	// SereneDB (поиск) опционален: если SERENEDB_URL пуст или база недоступна,
 	// поиск пойдёт через Postgres (fallback).
 	var searchEngine service.SearchEngine // nil: only database search
@@ -103,6 +106,25 @@ func run() error {
 			// После каждого обновления индекса сбрасываем кэш поиска, чтобы не отдавать устаревшие результаты.
 			go searchindex.NewIndexer(db, searchDB, embedder).OnSync(cache.Invalidate).Run(ctx)
 			slog.Info("search index enabled (SereneDB)")
+
+			// Ассистент: база знаний в SereneDB, ответы через ai_generate (Ollama).
+			if embedder != nil {
+				assistantStore := assistant.NewStore(searchDB, embedder, cfg.AssistantMaxDistance)
+				assistantHandler = assistant.NewHandler(assistant.NewService(assistantStore, cfg.AssistantSecret))
+				go func() {
+					seedCtx, cancel := context.WithTimeout(ctx, time.Minute)
+					defer cancel()
+					if err := assistantStore.EnsureSchema(seedCtx); err != nil {
+						slog.Warn("assistant schema failed", "error", err)
+						return
+					}
+					if err := assistantStore.Seed(seedCtx); err != nil {
+						slog.Warn("assistant knowledge base failed", "error", err)
+						return
+					}
+					slog.Info("assistant knowledge base loaded")
+				}()
+			}
 		}
 	}
 
@@ -123,13 +145,14 @@ func run() error {
 	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
 	mux := http.NewServeMux()
 	registerRoutes(mux, auth, routeHandlers{
-		product:  handlers.NewProductHandler(service.NewProductService(productRepo, categoryRepo, images, cache)),
-		search:   handlers.NewSearchHandler(service.NewSearchService(productRepo, autocompleteRepo, cache, searchEngine)),
-		category: handlers.NewCategoryHandler(service.NewCategoryService(categoryRepo, cache)),
-		cart:     handlers.NewCartHandler(service.NewCartService(cartRepo)),
-		favorite: handlers.NewFavoriteHandler(service.NewFavoriteService(favoriteRepo)),
-		address:  handlers.NewAddressHandler(service.NewAddressService(addressRepo)),
-		review:   handlers.NewReviewHandler(service.NewReviewService(reviewRepo, productRepo)),
+		product:   handlers.NewProductHandler(service.NewProductService(productRepo, categoryRepo, images, cache)),
+		search:    handlers.NewSearchHandler(service.NewSearchService(productRepo, autocompleteRepo, cache, searchEngine)),
+		category:  handlers.NewCategoryHandler(service.NewCategoryService(categoryRepo, cache)),
+		cart:      handlers.NewCartHandler(service.NewCartService(cartRepo)),
+		favorite:  handlers.NewFavoriteHandler(service.NewFavoriteService(favoriteRepo)),
+		address:   handlers.NewAddressHandler(service.NewAddressService(addressRepo)),
+		review:    handlers.NewReviewHandler(service.NewReviewService(reviewRepo, productRepo)),
+		assistant: assistantHandler,
 	})
 	mux.Handle("GET "+uploadsURL, storage.ServeHandler(blob, uploadsURL))
 	mux.HandleFunc("GET /health", healthHandler(db))
@@ -196,13 +219,14 @@ func newSearchCache(ctx context.Context, cfg *config.Config) *service.SearchCach
 }
 
 type routeHandlers struct {
-	product  *handlers.ProductHandler
-	search   *handlers.SearchHandler
-	category *handlers.CategoryHandler
-	cart     *handlers.CartHandler
-	favorite *handlers.FavoriteHandler
-	address  *handlers.AddressHandler
-	review   *handlers.ReviewHandler
+	product   *handlers.ProductHandler
+	search    *handlers.SearchHandler
+	category  *handlers.CategoryHandler
+	cart      *handlers.CartHandler
+	favorite  *handlers.FavoriteHandler
+	address   *handlers.AddressHandler
+	review    *handlers.ReviewHandler
+	assistant *assistant.Handler
 }
 
 func registerRoutes(mux *http.ServeMux, auth *middleware.Authenticator, h routeHandlers) {
@@ -224,6 +248,9 @@ func registerRoutes(mux *http.ServeMux, auth *middleware.Authenticator, h routeH
 	route("GET /catalog/autocomplete", h.search.Suggest)
 	route("GET /catalog/cities", h.search.Cities)
 	route("GET /catalog/categories", h.category.List)
+	if h.assistant != nil {
+		route("POST /catalog/assistant/ask", h.assistant.Ask)
+	}
 
 	// Any authenticated user.
 	route("GET /catalog/cart", auth.Required(h.cart.GetCart))

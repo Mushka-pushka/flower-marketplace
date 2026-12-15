@@ -35,6 +35,8 @@ type Config struct {
 	SearchDatabaseURL       string
 	EmbedderURL             string
 	SearchVectorMaxDistance float64
+	AssistantMaxDistance    float64
+	AssistantSecret         string
 }
 
 // Load reads the configuration and fails fast if required secrets are missing or weak.
@@ -61,6 +63,8 @@ func Load() (*Config, error) {
 		SearchDatabaseURL:       os.Getenv("SERENEDB_URL"),
 		EmbedderURL:             os.Getenv("EMBEDDER_URL"),
 		SearchVectorMaxDistance: mustFloat(getEnv("SEARCH_VECTOR_MAX_DISTANCE", "0.19")),
+		AssistantMaxDistance:    mustFloat(getEnv("ASSISTANT_MAX_DISTANCE", "0.17")),
+		AssistantSecret:         getEnv("ASSISTANT_LLM_SECRET", "llm"),
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
