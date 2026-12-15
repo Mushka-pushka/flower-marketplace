@@ -30,3 +30,27 @@ type SalesDay struct {
 	OrdersCount int     `json:"orders_count"`
 	Revenue     float64 `json:"revenue"`
 }
+
+// SalesTrendDay — продажи за день с накопительной суммой и скользящим средним за 7 дней
+type SalesTrendDay struct {
+	Date           string  `json:"date"`
+	OrdersCount    int     `json:"orders_count"`
+	Revenue        float64 `json:"revenue"`
+	RunningRevenue float64 `json:"running_revenue"`
+	MovingAverage  float64 `json:"moving_average_7d"`
+}
+
+// StatusDay — количество заказов по статусам за день
+type StatusDay struct {
+	Date   string           `json:"date"`
+	Counts map[string]int64 `json:"counts"`
+}
+
+// SalesByCity — строка отчёта по городам и категориям.
+type SalesByCity struct {
+	Level       string  `json:"level"`
+	City        *string `json:"city"`
+	Category    *string `json:"category"`
+	OrdersCount int64   `json:"orders_count"`
+	Revenue     float64 `json:"revenue"`
+}

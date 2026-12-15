@@ -39,6 +39,9 @@ type Config struct {
 	// UnpaidOrderTTL is how long an order may wait for payment before it is cancelled.
 	// It should exceed the payment service's PAYMENT_TTL_MINUTES.
 	UnpaidOrderTTL time.Duration
+
+	// SereneDBURL is optional: when set, the reports built on SereneDB (ROLLUP, window functions, PIVOT) are served.
+	SereneDBURL string
 }
 
 // Load reads the configuration and fails fast on missing or invalid values.
@@ -67,6 +70,7 @@ func Load() (*Config, error) {
 		CatalogInternalURL: getEnv("CATALOG_INTERNAL_URL", "http://localhost:8082/api/v1/internal"),
 		PlatformCommission: commission,
 		UnpaidOrderTTL:     time.Duration(ttlMinutes) * time.Minute,
+		SereneDBURL:        os.Getenv("SERENEDB_URL"),
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -114,6 +118,11 @@ func (c *Config) validate() error {
 	}
 	if u, err := url.Parse(c.RabbitMQURL); err != nil || (u.Scheme != "amqp" && u.Scheme != "amqps") || u.Host == "" {
 		errs = append(errs, errors.New("RABBITMQ_URL must be an amqp:// or amqps:// URL"))
+	}
+	if c.SereneDBURL != "" {
+		if u, err := url.Parse(c.SereneDBURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
+			errs = append(errs, errors.New("SERENEDB_URL must be a postgres:// URL"))
+		}
 	}
 	return errors.Join(errs...)
 }

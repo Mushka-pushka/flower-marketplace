@@ -94,6 +94,7 @@ func run() error {
 	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
 	authenticated := auth.Required
 	seller := func(h http.HandlerFunc) http.HandlerFunc { return auth.RequireRole(h, middleware.RoleSeller) }
+	admin := func(h http.HandlerFunc) http.HandlerFunc { return auth.RequireRole(h, middleware.RoleAdmin) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler.Health)
@@ -114,6 +115,19 @@ func run() error {
 	mux.HandleFunc("GET /api/v1/analytics/popular", seller(analyticsHandler.Popular))
 	mux.HandleFunc("GET /api/v1/analytics/statuses", seller(analyticsHandler.Statuses))
 	mux.HandleFunc("GET /api/v1/analytics/dynamics", seller(analyticsHandler.Dynamics))
+
+	if cfg.SereneDBURL != "" {
+		serenedb, err := repository.NewSereneDBPool(ctx, cfg.SereneDBURL)
+		if err != nil {
+			return fmt.Errorf("connect to serenedb: %w", err)
+		}
+		defer serenedb.Close()
+		olapHandler := handlers.NewOLAPAnalyticsHandler(
+			service.NewOLAPAnalyticsService(repository.NewOLAPAnalyticsRepository(serenedb), orderRepo))
+		mux.HandleFunc("GET /api/v1/analytics/seller/trend", seller(olapHandler.Trend))
+		mux.HandleFunc("GET /api/v1/analytics/seller/status-days", seller(olapHandler.StatusDays))
+		mux.HandleFunc("GET /api/v1/analytics/admin/sales-by-city", admin(olapHandler.SalesByCity))
+	}
 
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
