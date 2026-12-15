@@ -48,7 +48,8 @@ echo "4/6 SereneDB: search index schema..."
 if serene -c "SELECT 1 FROM products_search LIMIT 0" >/dev/null 2>&1; then
   echo "already exists"
 else
-  serene -v ON_ERROR_STOP=1 < "$SEARCH_SCHEMA" || { echo "search schema failed"; exit 1; }
+  serene 2> >(quiet) < "$SEARCH_SCHEMA"
+  serene -c "SELECT 1 FROM products_search LIMIT 0" >/dev/null 2>&1 || { echo "search schema failed"; exit 1; }
 fi
 
 echo "5/6 SereneDB: foreign server and LLM secret..."
