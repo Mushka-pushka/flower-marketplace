@@ -20,7 +20,7 @@ var upstreamTransport = &http.Transport{
 	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 	MaxIdleConnsPerHost:   32,
 	IdleConnTimeout:       90 * time.Second,
-	ResponseHeaderTimeout: 30 * time.Second,
+	ResponseHeaderTimeout: 120 * time.Second,
 }
 
 // newProxy forwards requests to the upstream unchanged, including the Authorization header

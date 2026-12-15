@@ -15,7 +15,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # строку с ./migrations:/docker-entrypoint-initdb.d мы убрали
     networks:
       - flower_network
     restart: unless-stopped
@@ -112,9 +111,23 @@ services:
       - flower_network
     restart: unless-stopped
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: flower_ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - flower_network
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   valkey_data:
   rabbitmq_data:
   minio_data:
   serenedb_data:
+  ollama_data:
