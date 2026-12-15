@@ -1,5 +1,32 @@
 basePath: /api/v1
 definitions:
+  assistant.Answer:
+    properties:
+      answer:
+        type: string
+      mode:
+        type: string
+      sources:
+        items:
+          $ref: '#/definitions/assistant.Source'
+        type: array
+    type: object
+  assistant.Source:
+    properties:
+      distance:
+        type: number
+      slug:
+        type: string
+      title:
+        type: string
+    type: object
+  assistant.assistantRequest:
+    properties:
+      audience:
+        type: string
+      question:
+        type: string
+    type: object
   handlers.CartResponse:
     properties:
       items:
@@ -1006,6 +1033,45 @@ paths:
       summary: Сделать адрес основным
       tags:
       - addresses
+  /catalog/assistant/ask:
+    post:
+      consumes:
+      - application/json
+      description: 'Отвечает на вопрос об оформлении и оплате заказа, доставке, возврате
+        и работе сайта по базе знаний. Режимы ответа: generated (ответ модели), fallback
+        (найденный текст, если модель недоступна), declined (вопрос не по теме)'
+      parameters:
+      - description: 'Вопрос (до 300 символов) и аудитория: customer или seller'
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.assistantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Answer'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Вопрос ассистенту
+      tags:
+      - assistant
   /catalog/autocomplete:
     get:
       description: Подсказки по товарам, категориям и тегам (от 2 символов)

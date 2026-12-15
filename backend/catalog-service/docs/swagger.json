@@ -560,6 +560,61 @@
                 }
             }
         },
+        "/catalog/assistant/ask": {
+            "post": {
+                "description": "Отвечает на вопрос об оформлении и оплате заказа, доставке, возврате и работе сайта по базе знаний. Режимы ответа: generated (ответ модели), fallback (найденный текст, если модель недоступна), declined (вопрос не по теме)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistant"
+                ],
+                "summary": "Вопрос ассистенту",
+                "parameters": [
+                    {
+                        "description": "Вопрос (до 300 символов) и аудитория: customer или seller",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assistant.assistantRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Answer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/catalog/autocomplete": {
             "get": {
                 "description": "Подсказки по товарам, категориям и тегам (от 2 символов)",
@@ -2094,6 +2149,48 @@
         }
     },
     "definitions": {
+        "assistant.Answer": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assistant.Source"
+                    }
+                }
+            }
+        },
+        "assistant.Source": {
+            "type": "object",
+            "properties": {
+                "distance": {
+                    "type": "number"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "assistant.assistantRequest": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "type": "string"
+                },
+                "question": {
+                    "type": "string"
+                }
+            }
+        },
         "handlers.CartResponse": {
             "type": "object",
             "properties": {

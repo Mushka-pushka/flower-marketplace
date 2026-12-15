@@ -8,6 +8,7 @@
 - **Frontend:** React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, Axios
 - **База данных:** PostgreSQL 16 (одна база `flower_marketplace`)
 - **Поиск:** SereneDB (BM25 + русский стеммер + векторные эмбеддинги `multilingual-e5-small`)
+- **LLM:** Ollama (`qwen2.5:3b`) для RAG-ассистента
 - **Кэш:** Valkey (кэш результатов поиска, 5 минут)
 - **Брокер сообщений:** RabbitMQ
 - **Хранилище файлов:** S3-совместимое (Silo/MinIO)
@@ -20,10 +21,11 @@
 |---|---|---|
 | gateway | 8080 | единая точка входа, маршрутизация и CORS |
 | auth-service | 8081 | регистрация, вход, JWT, профиль, администрирование |
-| catalog-service | 8082 | товары, категории, поиск, корзина, избранное, отзывы, адреса |
-| order-service | 8083 | заказы, статусы, отмена, аналитика продавца |
+| catalog-service | 8082 | товары, категории, поиск, корзина, избранное, отзывы, адреса, ассистент |
+| order-service | 8083 | заказы, статусы, отмена, аналитика продавца (Postgres и OLAP на SereneDB) |
 | payment-service | 8084 | платежи (sandbox), возвраты |
 | embedder | 8090 | сервис эмбеддингов (`multilingual-e5-small`) |
+| ollama | 11434 | локальная LLM (`qwen2.5:3b`) для ассистента |
 | SereneDB | 7890 | полнотекстовый и векторный индекс |
 | frontend (Vite) | 5173 | веб-интерфейс |
 
@@ -45,33 +47,109 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 
 Полнотекстовый и семантический поиск работает через SereneDB (BM25 + русский стеммер + векторные эмбеддинги `multilingual-e5-small`). Индекс синхронизируется с PostgreSQL через таблицу `search_changes` и триггеры; при недоступности SereneDB поиск автоматически переходит на PostgreSQL. Города магазинов доступны через `GET /api/v1/catalog/cities`.
 
+### Ассистент (RAG)
+
+`POST /api/v1/catalog/assistant/ask` отвечает на вопросы покупателей и продавцов по базе знаний (`faq_chunks` в SereneDB). Гибридный поиск (BM25 + вектор) находит релевантные фрагменты, затем `ai_generate` (через SereneDB и Ollama) формирует ответ. Порог `ASSISTANT_MAX_DISTANCE` (0.17) отсекает вопросы не по теме, промпт защищён от инъекций. Ответ содержит `mode` (`generated`/`fallback`/`declined`) и `sources` с расстояниями.
+
+### Аналитика на SereneDB (OLAP)
+
+Помимо существующих Postgres-эндпоинтов (`/analytics/seller`, `/analytics/popular`, `/analytics/statuses`, `/analytics/dynamics`), добавлены отчёты через `CREATE SERVER` (postgres_fdw) и OLAP-возможности SereneDB:
+
+- `GET /api/v1/analytics/seller/trend?days=30` — динамика с накопительной суммой и 7-дневным скользящим средним (оконные функции);
+- `GET /api/v1/analytics/seller/status-days?days=30` — заказы по дням и статусам (`PIVOT`);
+- `GET /api/v1/analytics/admin/sales-by-city?days=30` — выручка по городам и категориям с подытогами (`GROUP BY ROLLUP`, только для администратора).
+
+### Роль для AI-агентов
+
+Read-only роль `agent_catalog` в SereneDB для доступа к поисковому индексу без персональных данных (без `views_count`, без DML):
+
+```bash
+docker compose exec -T postgres env PGPASSWORD="change_me" psql -h serenedb -p 7890 -U postgres \
+  -v agent_password='<пароль>' -f - < scripts/serenedb_agent_role.sql
+```
+
 ## Возможности
 
-- **Покупатель:** каталог и поиск по названию, описанию, тегам и категориям, фильтры и сортировка; корзина; избранное; адреса доставки; оформление и оплата заказа картой; история заказов с временной шкалой статусов; отмена заказа; отзывы на доставленные товары.
-- **Продавец:** управление товарами и фотографиями; список заказов магазина; смена статусов по цепочке `confirmed → preparing → packing → delivery → delivered`; отмена заказа; ответы на отзывы; аналитика (выручка, популярные товары, динамика продаж).
-- **Администратор:** категории; подтверждение магазинов продавцов; управление пользователями; общая статистика.
+- **Покупатель:** каталог и поиск по названию, описанию, тегам и категориям, фильтры и сортировка; корзина; избранное; адреса доставки; оформление и оплата заказа картой; история заказов с временной шкалой статусов; отмена заказа; отзывы на доставленные товары; вопрос ассистенту.
+- **Продавец:** управление товарами и фотографиями; список заказов магазина; смена статусов по цепочке `confirmed → preparing → packing → delivery → delivered`; отмена заказа; ответы на отзывы; аналитика (выручка, популярные товары, динамика продаж, тренд).
+- **Администратор:** категории; подтверждение магазинов продавцов; управление пользователями; общая статистика; отчёт по городам и категориям.
 - **Фильтр по городу:** покупатель может выбрать город магазина в каталоге (`GET /api/v1/catalog/cities` возвращает города верифицированных магазинов с количеством товаров). Город указывается продавцом при регистрации и меняется в настройках магазина (`PUT /api/v1/admin/shop`).
 
 Статусы заказа: `pending`, `paid`, `confirmed`, `preparing`, `packing`, `delivery`, `delivered`, `cancelled`. Покупатель может отменить заказ в `pending` и `paid`, продавец — до начала сборки. При отмене оплаченного заказа платёж возвращается (`refunded`), а товар возвращается на склад. Комиссия платформы по умолчанию 10 % (`PLATFORM_COMMISSION`).
 
 ## Запуск
 
-Нужны PostgreSQL 16, Valkey, RabbitMQ, SereneDB и embedder (см. `docker-compose.yml`). Миграции применяются через goose: `docker compose up --build migrate` (или `goose -dir migrations postgres "..." up`).
-
-Переменные окружения сервисов (значения по умолчанию в скобках):
-
-- `PORT`, `DB_HOST` (127.0.0.1), `DB_PORT` (5432), `DB_USER`, `DB_PASSWORD`, `DB_NAME` (flower_marketplace)
-- `JWT_SECRET`
-- `RABBITMQ_URL` (amqp://guest:guest@localhost:5672/)
-- `VALKEY_HOST` (localhost), `VALKEY_PORT` (6379)
-- `SERENEDB_URL` — строка подключения к SereneDB (пусто = поиск через PostgreSQL)
-- `EMBEDDER_URL` — адрес сервиса эмбеддингов (пусто = без векторного поиска)
-- `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния (по умолчанию 0.19)
-- `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For`
-- `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `STORAGE_DRIVER` — хранилище файлов
-- gateway: `GATEWAY_PORT`, `UPSTREAM_AUTH_URL`, `UPSTREAM_CATALOG_URL`, `UPSTREAM_ORDER_URL`, `UPSTREAM_PAYMENT_URL`, `CORS_ALLOWED_ORIGINS` (http://localhost:5173,http://localhost:3000)
-
-Запуск backend (в каждом сервисе и в gateway):
+### Инфраструктура
 
 ```bash
-go run ./cmd
+docker compose up -d postgres valkey rabbitmq minio serenedb embedder ollama
+docker compose up --build migrate
+```
+
+- `migrate` — goose-миграции (схема, триггеры, роли);
+- `serenedb` — поисковый индекс (схема создаётся catalog-service при старте);
+- `embedder` — эмбеддинги (`multilingual-e5-small`);
+- `ollama` — LLM (`qwen2.5:3b`), модель скачивается один раз: `docker compose exec ollama ollama pull qwen2.5:3b`.
+
+### Backend
+
+В каждом сервисе и в gateway (с `ENV_FILE=../../.env`):
+
+```bash
+cd backend/auth-service && ENV_FILE=../../.env go run ./cmd
+cd backend/catalog-service && ENV_FILE=../../.env go run ./cmd
+cd backend/order-service && ENV_FILE=../../.env go run ./cmd
+cd backend/payment-service && ENV_FILE=../../.env go run ./cmd
+cd backend/api-gateway && ENV_FILE=../../.env go run .
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Адрес API по умолчанию `http://localhost:8080/api/v1`, его можно изменить через `VITE_API_URL`.
+
+## Переменные окружения
+
+Значения по умолчанию указаны в скобках.
+
+- `PORT`, `DB_HOST` (`127.0.0.1`), `DB_PORT` (`5432`), `DB_USER`, `DB_PASSWORD`, `DB_NAME` (`flower_marketplace`), `DB_SSLMODE`
+- `JWT_SECRET`, `INTERNAL_API_TOKEN`
+- `RABBITMQ_URL` (`amqp://guest:guest@localhost:5672/`)
+- `VALKEY_HOST` (`localhost`), `VALKEY_PORT` (`6379`)
+- `SERENEDB_URL` — строка подключения к SereneDB (пусто = поиск через PostgreSQL)
+- `EMBEDDER_URL` — адрес сервиса эмбеддингов (пусто = без векторного поиска)
+- `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния для товаров (`0.19`)
+- `ASSISTANT_MAX_DISTANCE` — порог для ассистента (`0.17`)
+- `ASSISTANT_LLM_SECRET` — имя секрета SereneDB для `ai_generate` (`llm`)
+- `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For`
+- `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `STORAGE_DRIVER` — хранилище файлов
+- gateway: `GATEWAY_PORT`, `UPSTREAM_AUTH_URL`, `UPSTREAM_CATALOG_URL`, `UPSTREAM_ORDER_URL`, `UPSTREAM_PAYMENT_URL`, `CORS_ALLOWED_ORIGINS` (`http://localhost:5173,http://localhost:3000`)
+
+## Документация API
+
+Swagger каждого сервиса: `http://localhost:<порт сервиса>/swagger/index.html`
+
+## Тестирование
+
+Коллекция Postman `Flower-Marketplace-E2E.postman_collection.json` и окружение `Flower Marketplace (local).postman_environment.json` проверяют работу через gateway. В коллекции 82 запроса и 210 проверок:
+
+- авторизация и подготовка данных;
+- полный путь заказа от создания до доставки;
+- отмена и возврат (покупателем и продавцом);
+- безопасность, разграничение ролей и CORS;
+- ограничение размера тела запроса (413);
+- город магазина и поиск (папки 9–10);
+- регистрация продавца с городом.
+
+В окружении перед запуском заполните `sellerEmail`, `sellerPassword`, `adminEmail` и `adminPassword` (продавец должен иметь подтверждённый магазин). Папки запускаются по порядку 0–10 в Collection Runner.
+
+Тестовые карты платёжного sandbox:
+
+- `4242 4242 4242 4242` — успешная оплата;
+- `4000 0000 0000 0002` — отказ банка;
+- `4000 0000 0000 9995` — недостаточно средств.
