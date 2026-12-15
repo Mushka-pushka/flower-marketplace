@@ -49,11 +49,11 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 
 ### Ассистент (RAG)
 
-`POST /api/v1/catalog/assistant/ask` отвечает на вопросы покупателей и продавцов по базе знаний (`faq_chunks` в SereneDB). Гибридный поиск (BM25 + вектор) находит релевантные фрагменты, затем `ai_generate` (через SereneDB и Ollama) формирует ответ. Порог `ASSISTANT_MAX_DISTANCE` (0.17) отсекает вопросы не по теме, промпт защищён от инъекций. Ответ содержит `mode` (`generated`/`fallback`/`declined`) и `sources` с расстояниями.
+`POST /api/v1/catalog/assistant/ask` отвечает на вопросы покупателей и продавцов по базе знаний (`faq_chunks` в SereneDB, исходные тексты в `internal/assistant/faq.json`). Гибридный поиск (BM25 + вектор) находит релевантные фрагменты, затем `ai_generate` (через SereneDB и Ollama) формирует ответ. Если локальная модель недоступна, возвращается найденный текст. Порог `ASSISTANT_MAX_DISTANCE` (0.17) отсекает вопросы не по теме, промпт защищён от инъекций. Ответ содержит `mode` (`generated`/`fallback`/`declined`) и `sources` с расстояниями.
 
 ### Аналитика на SereneDB (OLAP)
 
-Помимо существующих Postgres-эндпоинтов (`/analytics/seller`, `/analytics/popular`, `/analytics/statuses`, `/analytics/dynamics`), добавлены отчёты через `CREATE SERVER` (postgres_fdw) и OLAP-возможности SereneDB:
+Помимо существующих Postgres-эндпоинтов (`/analytics/seller`, `/analytics/popular`, `/analytics/statuses`, `/analytics/dynamics`), добавлены отчёты через `CREATE SERVER` (postgres_fdw) и OLAP-возможности SereneDB. Они доступны, если у order-service задан `SERENEDB_URL`:
 
 - `GET /api/v1/analytics/seller/trend?days=30` — динамика с накопительной суммой и 7-дневным скользящим средним (оконные функции);
 - `GET /api/v1/analytics/seller/status-days?days=30` — заказы по дням и статусам (`PIVOT`);
@@ -61,7 +61,7 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 
 ### Роль для AI-агентов
 
-Read-only роль `agent_catalog` в SereneDB для доступа к поисковому индексу без персональных данных (без `views_count`, без DML):
+Read-only роль `agent_catalog` в SereneDB для доступа к поисковому индексу без персональных данных (без `views_count`, без DML). Роль создаёт `scripts/setup.sh`; вручную её можно задать так:
 
 ```bash
 docker compose exec -T postgres env PGPASSWORD="change_me" psql -h serenedb -p 7890 -U postgres \
@@ -79,17 +79,15 @@ docker compose exec -T postgres env PGPASSWORD="change_me" psql -h serenedb -p 7
 
 ## Запуск
 
-### Инфраструктура
+### Первый запуск
 
-```bash
-docker compose up -d postgres valkey rabbitmq minio serenedb embedder ollama
-docker compose up --build migrate
-```
+1. `cp .env.example .env` и заполните значения. `JWT_SECRET` и `INTERNAL_API_TOKEN` должны быть разными (например, `openssl rand -hex 32`).
+2. `docker compose up -d --build` поднимает инфраструктуру. Контейнер `migrate` применяет goose-миграции PostgreSQL и завершается; результат смотрите командой `docker compose logs migrate`.
+3. `bash scripts/setup.sh`. Скрипт скачивает модель `qwen2.5:3b`, создаёт в PostgreSQL роль `analytics_reader`, а в SereneDB: схему поискового индекса (`products_search` с городом, эмбеддингами и HNSW-индексом), внешний сервер `shop`, секрет `llm` и роль `agent_catalog`. Его можно запускать повторно; пароли в нём только для локальной разработки.
+4. Запустите сервисы (раздел «Backend»). При старте catalog-service создаёт таблицы ассистента и загружает базу знаний.
+5. Запустите фронтенд (раздел «Frontend»).
 
-- `migrate` — goose-миграции (схема, триггеры, роли);
-- `serenedb` — поисковый индекс (схема создаётся catalog-service при старте);
-- `embedder` — эмбеддинги (`multilingual-e5-small`);
-- `ollama` — LLM (`qwen2.5:3b`), модель скачивается один раз: `docker compose exec ollama ollama pull qwen2.5:3b`.
+Если индексатор пишет в лог `does not have a column with name "city"`, значит, `products_search` создана старой схемой. Удалите таблицу в SereneDB, снова выполните `bash scripts/setup.sh` и сбросьте кэш поиска: `docker compose exec valkey valkey-cli FLUSHALL`.
 
 ### Backend
 
@@ -121,7 +119,7 @@ npm run dev
 - `JWT_SECRET`, `INTERNAL_API_TOKEN`
 - `RABBITMQ_URL` (`amqp://guest:guest@localhost:5672/`)
 - `VALKEY_HOST` (`localhost`), `VALKEY_PORT` (`6379`)
-- `SERENEDB_URL` — строка подключения к SereneDB (пусто = поиск через PostgreSQL)
+- `SERENEDB_URL` — строка подключения к SereneDB (catalog-service, order-service). Пусто: поиск идёт через PostgreSQL, ассистент отключён, а отчёты аналитики на SereneDB возвращают 404
 - `EMBEDDER_URL` — адрес сервиса эмбеддингов (пусто = без векторного поиска)
 - `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния для товаров (`0.19`)
 - `ASSISTANT_MAX_DISTANCE` — порог для ассистента (`0.17`)
@@ -136,7 +134,7 @@ Swagger каждого сервиса: `http://localhost:<порт сервис�
 
 ## Тестирование
 
-Коллекция Postman `Flower-Marketplace-E2E.postman_collection.json` и окружение `Flower Marketplace (local).postman_environment.json` проверяют работу через gateway. В коллекции 82 запроса и 210 проверок:
+Коллекция Postman `Flower-Marketplace-E2E.postman_collection.json` и окружение `Flower Marketplace (local).postman_environment.json` проверяют работу через gateway. Запросы разбиты на папки:
 
 - авторизация и подготовка данных;
 - полный путь заказа от создания до доставки;
@@ -144,9 +142,12 @@ Swagger каждого сервиса: `http://localhost:<порт сервис�
 - безопасность, разграничение ролей и CORS;
 - ограничение размера тела запроса (413);
 - город магазина и поиск (папки 9–10);
-- регистрация продавца с городом.
+- регистрация продавца с городом;
+- аналитика продавца и администратора (тренд, статусы по дням, отчёт по городам, папка 11).
 
-В окружении перед запуском заполните `sellerEmail`, `sellerPassword`, `adminEmail` и `adminPassword` (продавец должен иметь подтверждённый магазин). Папки запускаются по порядку 0–10 в Collection Runner.
+В окружении перед запуском заполните `sellerEmail`, `sellerPassword`, `adminEmail` и `adminPassword` (продавец должен иметь подтверждённый магазин). Папки запускаются по порядку 0–11 в Collection Runner.
+
+**Известное ограничение.** Тест 11.05 (тренд за текущий день) может падать ночью, с 00:00 до 03:00 по Москве: приложение пишет `created_at` в местном времени, а SQL-отчёты считают «сегодня» по UTC.
 
 Тестовые карты платёжного sandbox:
 

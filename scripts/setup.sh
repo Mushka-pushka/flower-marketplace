@@ -30,7 +30,7 @@ echo "2/6 Pulling the language model $LLM_MODEL (the first run downloads about 2
 docker compose exec -T ollama ollama pull "$LLM_MODEL" || echo "WARNING: model was not pulled, the assistant will return the found text only"
 
 echo "3/6 PostgreSQL: read-only role for analytics..."
-pg <<SQL
+pg <<SQL || { echo "PostgreSQL step failed: are the migrations applied (docker compose logs migrate)?"; exit 1; }
 DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'analytics_reader') THEN
@@ -46,10 +46,14 @@ SQL
 
 echo "4/6 SereneDB: search index schema..."
 if serene -c "SELECT 1 FROM products_search LIMIT 0" >/dev/null 2>&1; then
+  serene -c "SELECT city, emb FROM products_search LIMIT 0" >/dev/null 2>&1 || {
+    echo "products_search has an outdated schema (no city/emb). Drop the table in SereneDB and run this script again."
+    exit 1
+  }
   echo "already exists"
 else
   serene 2> >(quiet) < "$SEARCH_SCHEMA"
-  serene -c "SELECT 1 FROM products_search LIMIT 0" >/dev/null 2>&1 || { echo "search schema failed"; exit 1; }
+  serene -c "SELECT city, emb FROM products_search LIMIT 0" >/dev/null 2>&1 || { echo "search schema failed"; exit 1; }
 fi
 
 echo "5/6 SereneDB: foreign server and LLM secret..."
