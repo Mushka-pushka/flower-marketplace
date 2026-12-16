@@ -49,7 +49,7 @@ Gateway проксирует запросы по префиксу `/api/v1/...`.
 
 ### Ассистент (RAG)
 
-`POST /api/v1/catalog/assistant/ask` отвечает на вопросы покупателей и продавцов по базе знаний (`faq_chunks` в SereneDB, исходные тексты в `internal/assistant/faq.json`). Гибридный поиск (BM25 + вектор) находит релевантные фрагменты, затем `ai_generate` (через SereneDB и Ollama) формирует ответ. Если локальная модель недоступна, возвращается найденный текст. Порог `ASSISTANT_MAX_DISTANCE` (0.17) отсекает вопросы не по теме, промпт защищён от инъекций. Ответ содержит `mode` (`generated`/`fallback`/`declined`) и `sources` с расстояниями.
+`POST /api/v1/catalog/assistant/ask` отвечает на вопросы покупателей и продавцов по базе знаний (`faq_chunks` в SereneDB, исходные тексты в `internal/assistant/faq.json`). Гибридный поиск (BM25 + вектор) находит релевантные фрагменты, затем `ai_generate` (через SereneDB и Ollama) формирует ответ. Если локальная модель недоступна, возвращается найденный текст. Фрагмент считается подходящим, если его векторное расстояние меньше `ASSISTANT_MAX_DISTANCE` (0.17) или если оно меньше более мягкого предела 0.25 и в фрагменте есть слова из вопроса. Остальные вопросы не по теме получают отказ без вызова модели, а промпт защищён от инъекций. Ответ содержит `mode` (`generated`/`fallback`/`declined`) и `sources` с расстояниями. Секрет `llm` для `ai_generate` создаёт `scripts/setup.sh`, поэтому после пересоздания томов SereneDB скрипт нужно запустить снова, иначе ассистент вернёт `fallback`.
 
 ### Аналитика на SereneDB (OLAP)
 
@@ -122,7 +122,7 @@ npm run dev
 - `SERENEDB_URL` — строка подключения к SereneDB (catalog-service, order-service). Пусто: поиск идёт через PostgreSQL, ассистент отключён, а отчёты аналитики на SereneDB возвращают 404
 - `EMBEDDER_URL` — адрес сервиса эмбеддингов (пусто = без векторного поиска)
 - `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния для товаров (`0.19`)
-- `ASSISTANT_MAX_DISTANCE` — порог для ассистента (`0.17`)
+- `ASSISTANT_MAX_DISTANCE` — строгий порог расстояния для ассистента (`0.17`); фрагменты со словами из вопроса принимаются до фиксированного предела 0.25 (`lexicalMaxDistance` в `store.go`)
 - `ASSISTANT_LLM_SECRET` — имя секрета SereneDB для `ai_generate` (`llm`)
 - `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For`
 - `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `STORAGE_DRIVER` — хранилище файлов

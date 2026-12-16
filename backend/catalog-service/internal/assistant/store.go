@@ -27,6 +27,10 @@ const (
 	maxKeywords = 8
 )
 
+// lexicalMaxDistance is the looser vector limit for chunks that also match the question's keywords.
+// The strict limit (ASSISTANT_MAX_DISTANCE) lets a chunk through on vector closeness alone.
+const lexicalMaxDistance = 0.25
+
 // Chunk is a fragment of the knowledge base.
 type Chunk struct {
 	Slug     string   `json:"slug"`
@@ -127,23 +131,25 @@ func (s *Store) Retrieve(ctx context.Context, question string, audiences []strin
 	if words := keywords(question); len(words) > 0 {
 		conds := make([]string, len(words))
 		for i, w := range words {
-			conds[i] = "search_text @@ " + arg(w)
+			// keywords() keeps only letters and digits, so the word is safe to inline as a literal.
+			conds[i] = "search_text @@ '" + w + "'"
 		}
 		lexical = fmt.Sprintf(`
-			SELECT id, RANK() OVER (ORDER BY s DESC) AS rank, NULL::float8 AS dist FROM (
+			SELECT id, RANK() OVER (ORDER BY s DESC) AS rank, NULL::float8 AS dist, 1 AS lex FROM (
 				SELECT id, BM25(faq_idx.tableoid) AS s FROM faq_idx
 				WHERE (%s) AND audience IN (%s) ORDER BY s DESC LIMIT %d) lex
 			UNION ALL`, strings.Join(conds, " OR "), audienceIn, candidates)
 	}
-	maxDistance := arg(s.maxDistance)
+	maxDistance := arg(lexicalMaxDistance)
 
 	query := fmt.Sprintf(`
 		WITH fused AS (%s
-			SELECT id, RANK() OVER (ORDER BY dist) AS rank, dist::float8 AS dist FROM (
+			SELECT id, RANK() OVER (ORDER BY dist) AS rank, dist::float8 AS dist, 0 AS lex FROM (
 				SELECT id, emb <=> %s AS dist FROM faq_idx WHERE audience IN (%s) ORDER BY dist LIMIT %d) near
 			WHERE dist < %s
 		)
-		SELECT c.id, c.title, c.audience, c.body, SUM(1.0 / (60 + f.rank))::float8 AS rrf, MIN(f.dist)::float8 AS dist
+		SELECT c.id, c.title, c.audience, c.body, SUM(1.0 / (60 + f.rank))::float8 AS rrf,
+			MIN(f.dist)::float8 AS dist, MAX(f.lex) AS lex
 		FROM fused f JOIN faq_chunks c ON c.id = f.id
 		GROUP BY c.id, c.title, c.audience, c.body
 		ORDER BY rrf DESC, c.id LIMIT %d`,
@@ -156,21 +162,25 @@ func (s *Store) Retrieve(ctx context.Context, question string, audiences []strin
 	defer rows.Close()
 
 	var result []Chunk
-	relevant := false
 	for rows.Next() {
 		var c Chunk
 		var rrf float64
-		if err := rows.Scan(&c.Slug, &c.Title, &c.Audience, &c.Body, &rrf, &c.Distance); err != nil {
+		var lex int
+		if err := rows.Scan(&c.Slug, &c.Title, &c.Audience, &c.Body, &rrf, &c.Distance, &lex); err != nil {
 			return nil, fmt.Errorf("scan chunk: %w", err)
 		}
-		relevant = relevant || c.Distance != nil
+		// A chunk found by keywords alone has no vector distance and is not trusted.
+		if c.Distance == nil {
+			continue
+		}
+		// Close enough by vector alone, or looser but confirmed by the keywords.
+		if *c.Distance >= s.maxDistance && lex == 0 {
+			continue
+		}
 		result = append(result, c)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read chunks: %w", err)
-	}
-	if !relevant {
-		return nil, nil
 	}
 	return result, nil
 }
@@ -180,6 +190,8 @@ var stopWords = map[string]bool{
 	"мне": true, "меня": true, "это": true, "для": true, "или": true, "при": true, "если": true,
 	"есть": true, "какие": true, "какой": true, "сколько": true, "почему": true, "чтобы": true,
 	"вас": true, "вам": true, "ваш": true, "ваши": true, "они": true, "его": true, "она": true,
+	"какая": true, "какое": true, "какую": true, "кто": true, "куда": true, "зачем": true,
+	"кому": true, "какого": true,
 }
 
 // keywords extracts the significant words of a question for the BM25 branch.
