@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 )
 
 const (
@@ -18,12 +17,12 @@ const (
 
 // AnalyticsService provides sales statistics to sellers for their own shop.
 type AnalyticsService struct {
-	analytics *repository.AnalyticsRepository
-	orders    *repository.OrderRepository
+	analytics AnalyticsStore
+	orders    ShopResolver
 }
 
 // NewAnalyticsService creates an AnalyticsService.
-func NewAnalyticsService(analytics *repository.AnalyticsRepository, orders *repository.OrderRepository) *AnalyticsService {
+func NewAnalyticsService(analytics AnalyticsStore, orders ShopResolver) *AnalyticsService {
 	return &AnalyticsService{analytics: analytics, orders: orders}
 }
 

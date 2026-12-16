@@ -6,17 +6,16 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 )
 
 // OLAPAnalyticsService provides reports built on SereneDB.
 type OLAPAnalyticsService struct {
-	olap   *repository.OLAPAnalyticsRepository
-	orders *repository.OrderRepository
+	olap   OLAPStore
+	orders ShopResolver
 }
 
 // NewOLAPAnalyticsService creates an OLAPAnalyticsService.
-func NewOLAPAnalyticsService(olap *repository.OLAPAnalyticsRepository, orders *repository.OrderRepository) *OLAPAnalyticsService {
+func NewOLAPAnalyticsService(olap OLAPStore, orders ShopResolver) *OLAPAnalyticsService {
 	return &OLAPAnalyticsService{olap: olap, orders: orders}
 }
 

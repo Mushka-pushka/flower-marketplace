@@ -50,14 +50,14 @@ type eventPublisher interface {
 
 // OrderService implements order placement, access and status management.
 type OrderService struct {
-	orders         *repository.OrderRepository
+	orders         OrderStore
 	catalog        stockCatalog
 	events         eventPublisher
 	commissionRate float64
 }
 
 // NewOrderService creates an OrderService.
-func NewOrderService(orders *repository.OrderRepository, catalog stockCatalog, events eventPublisher, commissionRate float64) *OrderService {
+func NewOrderService(orders OrderStore, catalog stockCatalog, events eventPublisher, commissionRate float64) *OrderService {
 	return &OrderService{orders: orders, catalog: catalog, events: events, commissionRate: commissionRate}
 }
 
@@ -450,7 +450,7 @@ func mapCatalogError(err error) error {
 }
 
 // resolveShop returns the shop of a seller or a "forbidden" error if the seller has none.
-func resolveShop(ctx context.Context, orders *repository.OrderRepository, sellerID uuid.UUID) (uuid.UUID, error) {
+func resolveShop(ctx context.Context, orders ShopResolver, sellerID uuid.UUID) (uuid.UUID, error) {
 	shopID, err := orders.GetShopIDBySellerID(ctx, sellerID)
 	if errors.Is(err, repository.ErrShopNotFound) {
 		return uuid.Nil, forbidden("seller has no shop")
