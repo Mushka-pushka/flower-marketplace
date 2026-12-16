@@ -27,6 +27,7 @@ const PaymentPage = lazy(() => import('./pages/PaymentPage'))
 
 // Компоненты
 import FavoritesList from './components/FavoritesList'
+import AssistantWidget from './components/AssistantWidget'
 
 // Иконки
 import { FaHeart } from 'react-icons/fa'
@@ -113,6 +114,7 @@ function AppContent() {
           </Routes>
         </Suspense>
       </main>
+      {user?.role !== 'admin' && <AssistantWidget key={user?.role ?? 'guest'} />}
     </div>
   )
 }
