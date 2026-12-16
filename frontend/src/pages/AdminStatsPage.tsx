@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   FaChartLine,
   FaShoppingCart,
@@ -16,8 +16,11 @@ import {
   FaUserCog,
   FaPercent,
   FaRocket,
+  FaMapMarkerAlt,
 } from 'react-icons/fa'
 import { adminGetStats, type AdminStats } from '../api/admin.api'
+import { getSalesByCity } from '../api/analytics.api'
+import type { CitySalesRow } from '../api/analytics.api'
 import { toast } from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import { CURRENCY } from '../constants'
@@ -30,6 +33,33 @@ const AdminStatsPage = () => {
   useEffect(() => {
     fetchStats()
   }, [])
+
+  const [cityRows, setCityRows] = useState<CitySalesRow[]>([])
+  const [cityDays, setCityDays] = useState(30)
+  const [cityLoading, setCityLoading] = useState(false)
+  const [cityUnavailable, setCityUnavailable] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setCityLoading(true)
+    getSalesByCity(cityDays)
+      .then((rows) => {
+        if (cancelled) return
+        setCityRows(rows)
+        setCityUnavailable(false)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setCityRows([])
+        setCityUnavailable(true)
+      })
+      .finally(() => {
+        if (!cancelled) setCityLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [cityDays])
 
   const fetchStats = async () => {
     try {
@@ -104,6 +134,21 @@ const AdminStatsPage = () => {
   const commissionPercent = stats.total_revenue > 0
     ? Math.round((stats.platform_revenue / stats.total_revenue) * 100)
     : 0
+
+  const cityGroups = Array.from(
+    new Set(cityRows.filter((r) => r.city).map((r) => r.city as string)),
+  )
+    .map((city) => ({
+      city,
+      categories: cityRows
+        .filter((r) => r.level === 'category' && r.city === city)
+        .sort((a, b) => b.revenue - a.revenue),
+      subtotal: cityRows.find((r) => r.level === 'city' && r.city === city),
+    }))
+    .sort((a, b) => (b.subtotal?.revenue ?? 0) - (a.subtotal?.revenue ?? 0))
+  const grandTotal = cityRows.find((r) => r.level === 'total')
+  const sharePercent = (value: number) =>
+    grandTotal && grandTotal.revenue > 0 ? Math.round((value / grandTotal.revenue) * 100) : 0
 
   return (
     <div className="space-y-6">
@@ -335,6 +380,81 @@ const AdminStatsPage = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Продажи по городам и категориям: ROLLUP SereneDB */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <h3 className="text-sm font-semibold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
+            <FaMapMarkerAlt className="text-[#8A9A86]" />
+            Продажи по городам и категориям
+          </h3>
+          <select
+            value={cityDays}
+            onChange={(e) => setCityDays(Number(e.target.value))}
+            className="px-3 py-1.5 border border-gray-200 dark:border-gray-600 rounded-xl text-sm bg-white dark:bg-gray-900 text-[#1C1C1C] dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#8A9A86]"
+          >
+            <option value={30}>30 дней</option>
+            <option value={90}>90 дней</option>
+            <option value={365}>Год</option>
+          </select>
+        </div>
+
+        {cityLoading ? (
+          <p className="text-sm text-gray-400">Загрузка...</p>
+        ) : cityUnavailable ? (
+          <p className="text-sm text-gray-400">Отчёт недоступен: не подключена аналитика SereneDB.</p>
+        ) : cityGroups.length === 0 ? (
+          <p className="text-sm text-gray-400">За выбранный период заказов нет.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-gray-400 border-b border-gray-100 dark:border-gray-700">
+                  <th className="py-2 pr-4 font-medium">Город / категория</th>
+                  <th className="py-2 px-3 font-medium text-right">Заказов</th>
+                  <th className="py-2 px-3 font-medium text-right">Выручка, {CURRENCY}</th>
+                  <th className="py-2 pl-3 font-medium text-right">Доля</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cityGroups.map((group) => (
+                  <Fragment key={group.city}>
+                    {group.categories.map((row) => (
+                      <tr key={`${group.city}-${row.category}`} className="text-[#1C1C1C] dark:text-gray-100 border-b border-gray-50 dark:border-gray-700/50">
+                        <td className="py-2 pr-4 pl-4 text-gray-600 dark:text-gray-300">
+                          {group.city} · {row.category ?? 'Без категории'}
+                        </td>
+                        <td className="py-2 px-3 text-right">{row.orders_count}</td>
+                        <td className="py-2 px-3 text-right">{formatCurrency(row.revenue)}</td>
+                        <td className="py-2 pl-3 text-right text-gray-400">{sharePercent(row.revenue)}%</td>
+                      </tr>
+                    ))}
+                    {group.subtotal && (
+                      <tr className="bg-[#8A9A86]/10 font-semibold text-[#1C1C1C] dark:text-gray-100">
+                        <td className="py-2 pr-4 pl-4">Итого {group.city}</td>
+                        <td className="py-2 px-3 text-right">{group.subtotal.orders_count}</td>
+                        <td className="py-2 px-3 text-right">{formatCurrency(group.subtotal.revenue)}</td>
+                        <td className="py-2 pl-3 text-right">{sharePercent(group.subtotal.revenue)}%</td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+                {grandTotal && (
+                  <tr className="font-bold text-[#1C1C1C] dark:text-gray-100 border-t-2 border-[#8A9A86]">
+                    <td className="py-3 pr-4">Всего</td>
+                    <td className="py-3 px-3 text-right">{grandTotal.orders_count}</td>
+                    <td className="py-3 px-3 text-right">{formatCurrency(grandTotal.revenue)}</td>
+                    <td className="py-3 pl-3 text-right">100%</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-gray-400 mt-3">
+          Заказ с товарами из нескольких категорий учитывается в каждой из них, поэтому число заказов в строке города может быть меньше суммы по категориям.
+        </p>
       </div>
 
       {/* Карточка здоровья платформы — минималистичная */}

@@ -24,12 +24,17 @@ import {
   getStatusStats,
   getPopularProducts,
   getSalesDynamics,
+  getSellerTrend,
+  getStatusDays,
+  ORDER_STATUSES,
 } from '../api/analytics.api'
 import type {
   SellerAnalytics,
   StatusStat,
   PopularProduct,
   SalesDay,
+  TrendPoint,
+  StatusDay,
 } from '../api/analytics.api'
 import { CURRENCY } from '../constants'
 import { formatMoney } from '../utils/format'
@@ -41,6 +46,9 @@ const SellerAnalyticsPage = () => {
   const [popularProducts, setPopularProducts] = useState<PopularProduct[]>([])
   const [salesDynamics, setSalesDynamics] = useState<SalesDay[]>([])
   const [period, setPeriod] = useState(30)
+  const [trend, setTrend] = useState<TrendPoint[]>([])
+  const [statusDays, setStatusDays] = useState<StatusDay[]>([])
+  const [olapUnavailable, setOlapUnavailable] = useState(false)
 
   const STATUS_COLORS: Record<string, string> = {
     pending: '#FBBF24',
@@ -69,17 +77,23 @@ const SellerAnalyticsPage = () => {
     const fetchAnalytics = async () => {
       try {
         setLoading(true)
+        // Отчёты SereneDB необязательны: без SERENEDB_URL они отвечают 404
+        const olapPromise = Promise.all([getSellerTrend(period), getStatusDays(period)]).catch(() => null)
         const [a, s, p, d] = await Promise.all([
           getSellerAnalytics(),
           getStatusStats(),
           getPopularProducts(5),
           getSalesDynamics(period),
         ])
+        const olap = await olapPromise
         if (cancelled) return
         setAnalytics(a)
         setStatusStats(s)
         setPopularProducts(p)
         setSalesDynamics(d)
+        setTrend(olap ? olap[0] : [])
+        setStatusDays(olap ? olap[1] : [])
+        setOlapUnavailable(olap === null)
       } catch {
         // Ошибку уже покажет глобальный интерсептор
       } finally {
@@ -98,6 +112,11 @@ const SellerAnalyticsPage = () => {
     return <div className="text-center py-8 text-gray-400">Загрузка аналитики...</div>
   }
 
+  const activeStatuses = ORDER_STATUSES.filter((st) =>
+    statusDays.some((day) => day.counts[st] > 0),
+  )
+  const formatDay = (date: string) => new Date(date).toLocaleDateString('ru-RU')
+
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-bold text-[#1C1C1C] dark:text-gray-100 flex items-center gap-2">
@@ -109,7 +128,7 @@ const SellerAnalyticsPage = () => {
       <div className="flex items-center gap-4">
         <span className="text-sm font-medium text-[#1C1C1C] dark:text-gray-100 flex items-center gap-1">
           <FaCalendarAlt className="text-[#8A9A86]" />
-          Период графика динамики:
+          Период:
         </span>
         <select
           value={period}
@@ -312,6 +331,85 @@ const SellerAnalyticsPage = () => {
           <p className="text-gray-400 text-sm">Нет данных по динамике продаж</p>
         )}
       </div>
+
+      {olapUnavailable && (
+        <p className="text-sm text-gray-400">
+          Расширенные отчёты (тренд и заказы по дням) сейчас недоступны.
+        </p>
+      )}
+
+      {/* Тренд выручки: оконные функции SereneDB */}
+      {trend.length > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
+          <h3 className="text-lg font-semibold text-[#1C1C1C] dark:text-gray-100 mb-1">Тренд выручки</h3>
+          <p className="text-xs text-gray-400 mb-4">
+            Скользящее среднее за 7 дней сглаживает колебания, накопленная выручка показана справа.
+          </p>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trend}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#9CA3AF' }} tickFormatter={formatDay} />
+                <YAxis yAxisId="left" tick={{ fontSize: 12, fill: '#9CA3AF' }} tickFormatter={(v: number) => formatMoney(v)} />
+                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 12, fill: '#9CA3AF' }} tickFormatter={(v: number) => formatMoney(v)} />
+                <Tooltip
+                  contentStyle={{ backgroundColor: '#1F2937', borderColor: '#374151', color: '#F3F4F6' }}
+                  itemStyle={{ color: '#F3F4F6' }}
+                  formatter={(value) => `${formatMoney(Number(value))} ${CURRENCY}`}
+                  labelFormatter={(label) => (typeof label === 'string' ? formatDay(label) : label)}
+                />
+                <Legend />
+                <Line yAxisId="left" type="monotone" dataKey="revenue" name="Выручка за день" stroke="#CBD5C8" strokeWidth={1.5} dot={false} />
+                <Line yAxisId="left" type="monotone" dataKey="moving_average_7d" name="Среднее за 7 дней" stroke="#8A9A86" strokeWidth={3} dot={false} />
+                <Line yAxisId="right" type="monotone" dataKey="running_revenue" name="Накопленная выручка" stroke="#3B82F6" strokeWidth={2} strokeDasharray="5 4" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      {/* Заказы по дням и статусам: PIVOT SereneDB */}
+      {statusDays.length > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-5 border border-gray-100 dark:border-gray-700">
+          <h3 className="text-lg font-semibold text-[#1C1C1C] dark:text-gray-100 mb-4">Заказы по дням и статусам</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-gray-400 border-b border-gray-100 dark:border-gray-700">
+                  <th className="py-2 pr-4 font-medium">Дата</th>
+                  {activeStatuses.map((st) => (
+                    <th key={st} className="py-2 px-3 font-medium text-center whitespace-nowrap">
+                      {STATUS_LABELS[st]}
+                    </th>
+                  ))}
+                  <th className="py-2 pl-3 font-medium text-center">Всего</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...statusDays].reverse().map((day) => (
+                  <tr key={day.date} className="border-b border-gray-50 dark:border-gray-700/50 text-[#1C1C1C] dark:text-gray-100">
+                    <td className="py-2 pr-4 whitespace-nowrap">{formatDay(day.date)}</td>
+                    {activeStatuses.map((st) => (
+                      <td key={st} className="py-2 px-3 text-center">
+                        {day.counts[st] > 0 ? (
+                          <span className="inline-block min-w-7 px-2 py-0.5 rounded-full text-white text-xs font-semibold" style={{ backgroundColor: STATUS_COLORS[st] }}>
+                            {day.counts[st]}
+                          </span>
+                        ) : (
+                          <span className="text-gray-300">–</span>
+                        )}
+                      </td>
+                    ))}
+                    <td className="py-2 pl-3 text-center font-semibold">
+                      {ORDER_STATUSES.reduce((sum, st) => sum + day.counts[st], 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
