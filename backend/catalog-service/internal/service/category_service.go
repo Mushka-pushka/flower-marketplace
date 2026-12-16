@@ -20,12 +20,12 @@ const (
 
 // CategoryService implements category listing and administration.
 type CategoryService struct {
-	categories *repository.CategoryRepository
-	cache      *SearchCache
+	categories CategoryStore
+	cache      resultCache
 }
 
 // NewCategoryService creates a new CategoryService.
-func NewCategoryService(categories *repository.CategoryRepository, cache *SearchCache) *CategoryService {
+func NewCategoryService(categories CategoryStore, cache resultCache) *CategoryService {
 	return &CategoryService{categories: categories, cache: cache}
 }
 

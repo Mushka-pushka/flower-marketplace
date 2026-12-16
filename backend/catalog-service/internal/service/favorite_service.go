@@ -6,16 +6,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
 )
 
 // FavoriteService implements favorite products of a user.
 type FavoriteService struct {
-	favorites *repository.FavoriteRepository
+	favorites FavoriteStore
 }
 
 // NewFavoriteService creates a new FavoriteService.
-func NewFavoriteService(favorites *repository.FavoriteRepository) *FavoriteService {
+func NewFavoriteService(favorites FavoriteStore) *FavoriteService {
 	return &FavoriteService{favorites: favorites}
 }
 

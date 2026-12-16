@@ -25,12 +25,12 @@ var reviewableOrderStatuses = []string{"delivered"}
 
 // ReviewService implements product reviews and seller replies.
 type ReviewService struct {
-	reviews  *repository.ReviewRepository
-	products *repository.ProductRepository
+	reviews  ReviewStore
+	products ProductStore
 }
 
 // NewReviewService creates a new ReviewService.
-func NewReviewService(reviews *repository.ReviewRepository, products *repository.ProductRepository) *ReviewService {
+func NewReviewService(reviews ReviewStore, products ProductStore) *ReviewService {
 	return &ReviewService{reviews: reviews, products: products}
 }
 

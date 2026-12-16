@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
 )
 
 const (
@@ -22,11 +21,11 @@ const (
 
 // AddressService implements delivery addresses of a user.
 type AddressService struct {
-	addresses *repository.AddressRepository
+	addresses AddressStore
 }
 
 // NewAddressService creates a new AddressService.
-func NewAddressService(addresses *repository.AddressRepository) *AddressService {
+func NewAddressService(addresses AddressStore) *AddressService {
 	return &AddressService{addresses: addresses}
 }
 

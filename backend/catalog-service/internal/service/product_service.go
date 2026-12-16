@@ -27,18 +27,18 @@ const (
 
 // ProductService implements product management for sellers and the public storefront.
 type ProductService struct {
-	products   *repository.ProductRepository
-	categories *repository.CategoryRepository
-	images     *storage.ImageStorage
-	cache      *SearchCache
+	products   ProductStore
+	categories CategoryStore
+	images     ImageStore
+	cache      resultCache
 }
 
 // NewProductService creates a new ProductService.
 func NewProductService(
-	products *repository.ProductRepository,
-	categories *repository.CategoryRepository,
-	images *storage.ImageStorage,
-	cache *SearchCache,
+	products ProductStore,
+	categories CategoryStore,
+	images ImageStore,
+	cache resultCache,
 ) *ProductService {
 	return &ProductService{products: products, categories: categories, images: images, cache: cache}
 }

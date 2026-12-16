@@ -6,18 +6,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
 )
 
 const maxCartQuantity = 99
 
 // CartService implements shopping cart operations of a user.
 type CartService struct {
-	cart *repository.CartRepository
+	cart CartStore
 }
 
 // NewCartService creates a new CartService.
-func NewCartService(cart *repository.CartRepository) *CartService {
+func NewCartService(cart CartStore) *CartService {
 	return &CartService{cart: cart}
 }
 

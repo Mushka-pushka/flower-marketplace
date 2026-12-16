@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/repository"
 )
 
 const (
@@ -30,17 +29,17 @@ type SearchEngine interface {
 
 // SearchService implements product search and search suggestions.
 type SearchService struct {
-	products     *repository.ProductRepository
-	autocomplete *repository.AutocompleteRepository
-	cache        *SearchCache
+	products     ProductStore
+	autocomplete AutocompleteStore
+	cache        resultCache
 	engine       SearchEngine
 }
 
 // NewSearchService creates a new SearchService.
 func NewSearchService(
-	products *repository.ProductRepository,
-	autocomplete *repository.AutocompleteRepository,
-	cache *SearchCache,
+	products ProductStore,
+	autocomplete AutocompleteStore,
+	cache resultCache,
 	engine SearchEngine,
 ) *SearchService {
 	return &SearchService{products: products, autocomplete: autocomplete, cache: cache, engine: engine}
