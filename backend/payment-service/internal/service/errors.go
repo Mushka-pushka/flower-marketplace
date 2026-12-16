@@ -1,4 +1,4 @@
-// Package service contains the business logic of the order service.
+// Package service contains the payment service.
 package service
 
 import "errors"

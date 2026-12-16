@@ -62,7 +62,7 @@ type OrderCancelledEvent struct {
 
 // PaymentService implements payments on top of a payment gateway.
 type PaymentService struct {
-	payments *repository.PaymentRepository
+	payments PaymentStore
 	orders   orderLookup
 	gateway  gateway
 	events   eventPublisher
@@ -71,7 +71,7 @@ type PaymentService struct {
 }
 
 // NewPaymentService creates a PaymentService. ttl is how long a payment waits to be paid.
-func NewPaymentService(payments *repository.PaymentRepository, orders orderLookup, gw gateway, events eventPublisher, ttl time.Duration) *PaymentService {
+func NewPaymentService(payments PaymentStore, orders orderLookup, gw gateway, events eventPublisher, ttl time.Duration) *PaymentService {
 	return &PaymentService{payments: payments, orders: orders, gateway: gw, events: events, ttl: ttl, now: time.Now}
 }
 
