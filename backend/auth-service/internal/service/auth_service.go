@@ -44,13 +44,13 @@ type Claims struct {
 
 // AuthService implements registration, authentication and profile management.
 type AuthService struct {
-	userRepo *repository.UserRepository
-	tokens   *repository.RefreshTokenRepository
+	userRepo UserStore
+	tokens   RefreshTokenStore
 	cfg      *config.Config
 }
 
 // NewAuthService creates a new AuthService.
-func NewAuthService(userRepo *repository.UserRepository, tokens *repository.RefreshTokenRepository, cfg *config.Config) *AuthService {
+func NewAuthService(userRepo UserStore, tokens RefreshTokenStore, cfg *config.Config) *AuthService {
 	return &AuthService{userRepo: userRepo, tokens: tokens, cfg: cfg}
 }
 

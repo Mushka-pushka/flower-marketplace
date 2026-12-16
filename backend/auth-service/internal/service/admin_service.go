@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 )
 
 const (
@@ -20,11 +19,11 @@ const (
 
 // AdminService implements administrative operations and seller shop management.
 type AdminService struct {
-	adminRepo *repository.AdminRepository
+	adminRepo AdminStore
 }
 
 // NewAdminService creates a new AdminService.
-func NewAdminService(adminRepo *repository.AdminRepository) *AdminService {
+func NewAdminService(adminRepo AdminStore) *AdminService {
 	return &AdminService{adminRepo: adminRepo}
 }
 

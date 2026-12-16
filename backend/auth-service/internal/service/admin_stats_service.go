@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/models"
-	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 )
 
 const (
@@ -15,11 +14,11 @@ const (
 
 // AdminStatsService collects platform statistics for administrators.
 type AdminStatsService struct {
-	statsRepo *repository.AdminStatsRepository
+	statsRepo AdminStatsStore
 }
 
 // NewAdminStatsService creates a new AdminStatsService.
-func NewAdminStatsService(statsRepo *repository.AdminStatsRepository) *AdminStatsService {
+func NewAdminStatsService(statsRepo AdminStatsStore) *AdminStatsService {
 	return &AdminStatsService{statsRepo: statsRepo}
 }
 
