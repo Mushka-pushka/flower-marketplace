@@ -95,7 +95,7 @@ func siteNotification(orderID uuid.UUID, kind, title, message string) *models.No
 
 func newOrderNotification(order *models.Order) *models.Notification {
 	return siteNotification(order.ID, models.NotificationOrderCreated, "Новый заказ",
-		fmt.Sprintf("Поступил заказ №%s на сумму %.2f ₽.", shortNumber(order.ID), order.TotalAmount))
+		fmt.Sprintf("Поступил заказ №%s на сумму %.2f BYN.", shortNumber(order.ID), order.TotalAmount))
 }
 
 func paidNotification(orderID uuid.UUID) *models.Notification {

@@ -14,8 +14,8 @@ type Order struct {
 	ShopName          string     `json:"shop_name,omitempty" db:"shop_name"`
 	DeliveryAddressID uuid.UUID  `json:"delivery_address_id" db:"delivery_address_id" format:"uuid" binding:"required"`
 	PaymentTypeID     int        `json:"payment_type_id" db:"payment_type_id" example:"3" binding:"required"`
-	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000" binding:"required"` // Сумма заказа в рублях
-	Commission        float64    `json:"commission" db:"commission" example:"500" binding:"required"`      // Комиссия платформы в рублях
+	TotalAmount       float64    `json:"total_amount" db:"total_amount" example:"5000" binding:"required"` // Сумма заказа в белорусских рублях
+	Commission        float64    `json:"commission" db:"commission" example:"500" binding:"required"`      // Комиссия платформы в белорусских рублях
 	DeliveryDate      *time.Time `json:"delivery_date" db:"delivery_date" format:"date"`
 	DeliveryTime      string     `json:"delivery_time" db:"delivery_time"`
 	Comment           string     `json:"comment" db:"comment"`
@@ -30,8 +30,8 @@ type OrderItem struct {
 	OrderID   uuid.UUID `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
 	ProductID uuid.UUID `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
 	Quantity  int       `json:"quantity" db:"quantity" binding:"required"`
-	Price     float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в рублях
-	Total     float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в рублях
+	Price     float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в белорусских рублях
+	Total     float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в белорусских рублях
 	Packaging string    `json:"packaging" db:"packaging"`
 	CreatedAt time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
@@ -86,8 +86,8 @@ type OrderItemWithName struct {
 	ProductID   uuid.UUID `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
 	ProductName string    `json:"product_name" db:"product_name" binding:"required"`
 	Quantity    int       `json:"quantity" db:"quantity" binding:"required"`
-	Price       float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в рублях
-	Total       float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в рублях
+	Price       float64   `json:"price" db:"price" binding:"required"` // Цена за единицу в белорусских рублях
+	Total       float64   `json:"total" db:"total" binding:"required"` // Стоимость позиции в белорусских рублях
 	Packaging   string    `json:"packaging" db:"packaging"`
 	CreatedAt   time.Time `json:"created_at" db:"created_at" format:"date-time" binding:"required"`
 }
@@ -98,9 +98,9 @@ type OrderItemWithStatus struct {
 	OrderID      uuid.UUID  `json:"order_id" db:"order_id" format:"uuid" binding:"required"`
 	ProductID    uuid.UUID  `json:"product_id" db:"product_id" format:"uuid" binding:"required"`
 	ProductName  string     `json:"product_name" db:"product_name" binding:"required"`
-	ProductPrice float64    `json:"product_price" db:"product_price" binding:"required"` // Цена в рублях
+	ProductPrice float64    `json:"product_price" db:"product_price" binding:"required"` // Цена в белорусских рублях
 	Quantity     int        `json:"quantity" db:"quantity" binding:"required"`
-	Total        float64    `json:"total" db:"total" binding:"required"` // Стоимость в рублях
+	Total        float64    `json:"total" db:"total" binding:"required"` // Стоимость в белорусских рублях
 	OrderStatus  string     `json:"order_status" db:"order_status" binding:"required"`
 	ShopID       uuid.UUID  `json:"shop_id" db:"shop_id" format:"uuid" binding:"required"`
 	ShopName     string     `json:"shop_name,omitempty" db:"shop_name"`
@@ -127,7 +127,7 @@ type OrderSummary struct {
 	ID            uuid.UUID `json:"id" format:"uuid" binding:"required"`
 	CustomerID    uuid.UUID `json:"customer_id" format:"uuid" binding:"required"`
 	ShopID        uuid.UUID `json:"shop_id" format:"uuid" binding:"required"`
-	TotalAmount   float64   `json:"total_amount" example:"5000" binding:"required"` // Сумма в рублях
+	TotalAmount   float64   `json:"total_amount" example:"5000" binding:"required"` // Сумма в белорусских рублях
 	CurrentStatus string    `json:"current_status" example:"pending" binding:"required"`
 }
 

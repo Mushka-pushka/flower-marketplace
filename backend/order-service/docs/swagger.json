@@ -1091,7 +1091,7 @@
                     "type": "string"
                 },
                 "commission": {
-                    "description": "Комиссия платформы в рублях",
+                    "description": "Комиссия платформы в белорусских рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -1143,7 +1143,7 @@
                     "type": "string"
                 },
                 "total_amount": {
-                    "description": "Сумма заказа в рублях",
+                    "description": "Сумма заказа в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 },
@@ -1197,7 +1197,7 @@
                     "type": "string"
                 },
                 "price": {
-                    "description": "Цена за единицу в рублях",
+                    "description": "Цена за единицу в белорусских рублях",
                     "type": "number"
                 },
                 "product_id": {
@@ -1211,7 +1211,7 @@
                     "type": "integer"
                 },
                 "total": {
-                    "description": "Стоимость позиции в рублях",
+                    "description": "Стоимость позиции в белорусских рублях",
                     "type": "number"
                 }
             }
@@ -1265,7 +1265,7 @@
                     "type": "string"
                 },
                 "product_price": {
-                    "description": "Цена в рублях",
+                    "description": "Цена в белорусских рублях",
                     "type": "number"
                 },
                 "quantity": {
@@ -1279,7 +1279,7 @@
                     "type": "string"
                 },
                 "total": {
-                    "description": "Стоимость в рублях",
+                    "description": "Стоимость в белорусских рублях",
                     "type": "number"
                 },
                 "updated_at": {
@@ -1365,7 +1365,7 @@
                     "format": "uuid"
                 },
                 "total_amount": {
-                    "description": "Сумма в рублях",
+                    "description": "Сумма в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 }
@@ -1390,7 +1390,7 @@
                     "type": "string"
                 },
                 "commission": {
-                    "description": "Комиссия платформы в рублях",
+                    "description": "Комиссия платформы в белорусских рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -1460,7 +1460,7 @@
                     "type": "string"
                 },
                 "total_amount": {
-                    "description": "Сумма заказа в рублях",
+                    "description": "Сумма заказа в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 },

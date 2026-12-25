@@ -90,7 +90,7 @@ definitions:
       comment:
         type: string
       commission:
-        description: Комиссия платформы в рублях
+        description: Комиссия платформы в белорусских рублях
         example: 500
         type: number
       created_at:
@@ -130,7 +130,7 @@ definitions:
       shop_name:
         type: string
       total_amount:
-        description: Сумма заказа в рублях
+        description: Сумма заказа в белорусских рублях
         example: 5000
         type: number
       updated_at:
@@ -173,7 +173,7 @@ definitions:
       packaging:
         type: string
       price:
-        description: Цена за единицу в рублях
+        description: Цена за единицу в белорусских рублях
         type: number
       product_id:
         format: uuid
@@ -183,7 +183,7 @@ definitions:
       quantity:
         type: integer
       total:
-        description: Стоимость позиции в рублях
+        description: Стоимость позиции в белорусских рублях
         type: number
     required:
     - created_at
@@ -221,7 +221,7 @@ definitions:
       product_name:
         type: string
       product_price:
-        description: Цена в рублях
+        description: Цена в белорусских рублях
         type: number
       quantity:
         type: integer
@@ -231,7 +231,7 @@ definitions:
       shop_name:
         type: string
       total:
-        description: Стоимость в рублях
+        description: Стоимость в белорусских рублях
         type: number
       updated_at:
         format: date-time
@@ -297,7 +297,7 @@ definitions:
         format: uuid
         type: string
       total_amount:
-        description: Сумма в рублях
+        description: Сумма в белорусских рублях
         example: 5000
         type: number
     required:
@@ -312,7 +312,7 @@ definitions:
       comment:
         type: string
       commission:
-        description: Комиссия платформы в рублях
+        description: Комиссия платформы в белорусских рублях
         example: 500
         type: number
       created_at:
@@ -364,7 +364,7 @@ definitions:
       shop_name:
         type: string
       total_amount:
-        description: Сумма заказа в рублях
+        description: Сумма заказа в белорусских рублях
         example: 5000
         type: number
       updated_at:

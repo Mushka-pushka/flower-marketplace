@@ -1097,7 +1097,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "commission": {
-                    "description": "Комиссия платформы в рублях",
+                    "description": "Комиссия платформы в белорусских рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -1149,7 +1149,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_amount": {
-                    "description": "Сумма заказа в рублях",
+                    "description": "Сумма заказа в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 },
@@ -1203,7 +1203,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "price": {
-                    "description": "Цена за единицу в рублях",
+                    "description": "Цена за единицу в белорусских рублях",
                     "type": "number"
                 },
                 "product_id": {
@@ -1217,7 +1217,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total": {
-                    "description": "Стоимость позиции в рублях",
+                    "description": "Стоимость позиции в белорусских рублях",
                     "type": "number"
                 }
             }
@@ -1271,7 +1271,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "product_price": {
-                    "description": "Цена в рублях",
+                    "description": "Цена в белорусских рублях",
                     "type": "number"
                 },
                 "quantity": {
@@ -1285,7 +1285,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total": {
-                    "description": "Стоимость в рублях",
+                    "description": "Стоимость в белорусских рублях",
                     "type": "number"
                 },
                 "updated_at": {
@@ -1371,7 +1371,7 @@ const docTemplate = `{
                     "format": "uuid"
                 },
                 "total_amount": {
-                    "description": "Сумма в рублях",
+                    "description": "Сумма в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 }
@@ -1396,7 +1396,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "commission": {
-                    "description": "Комиссия платформы в рублях",
+                    "description": "Комиссия платформы в белорусских рублях",
                     "type": "number",
                     "example": 500
                 },
@@ -1466,7 +1466,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_amount": {
-                    "description": "Сумма заказа в рублях",
+                    "description": "Сумма заказа в белорусских рублях",
                     "type": "number",
                     "example": 5000
                 },
