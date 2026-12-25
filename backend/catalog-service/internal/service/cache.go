@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	searchCacheTTL   = 5 * time.Minute
+	searchCacheTTL   = 60 * time.Minute
 	searchVersionKey = "search:version"
 )
 
