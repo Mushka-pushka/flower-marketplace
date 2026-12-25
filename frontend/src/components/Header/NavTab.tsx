@@ -28,7 +28,7 @@ const NavTab = ({ tab, to, isDefault = false, variant = 'light', badge, onClick,
   const styles =
     variant === 'dark'
       ? active
-        ? 'bg-white text-[#4F5E4B] shadow-sm'
+        ? 'bg-white text-[#4F5E4B] dark:bg-gray-700 dark:text-white shadow-sm'
         : 'text-white/85 hover:bg-white/15 hover:text-white'
       : active
         ? 'text-[#8A9A86]'

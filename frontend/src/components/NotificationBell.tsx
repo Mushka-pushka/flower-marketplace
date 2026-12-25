@@ -108,12 +108,12 @@ const NotificationBell = ({ ordersLink }: Props) => {
         )}
       </button>
 
-      {isOpen && (
-        <div className="fixed left-2 right-2 top-20 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white text-gray-800 rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50">
-          <div className="flex justify-between items-center px-4 py-3 border-b border-gray-100">
+            {isOpen && (
+        <div className="fixed left-2 right-2 top-20 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 overflow-hidden z-50">
+          <div className="flex justify-between items-center px-4 py-3 border-b border-gray-100 dark:border-gray-700">
             <span className="font-semibold">Уведомления</span>
             {unread > 0 && (
-              <button type="button" onClick={() => void readAll()} className="text-sm text-[#6F8069] hover:underline">
+              <button type="button" onClick={() => void readAll()} className="text-sm text-[#6F8069] dark:text-[#8A9A86] hover:underline">
                 Прочитать все
               </button>
             )}
@@ -121,19 +121,19 @@ const NotificationBell = ({ ordersLink }: Props) => {
 
           <ul className="max-h-96 overflow-y-auto">
             {items.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-gray-500">
+              <li className="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                 {loadFailed ? 'Не удалось загрузить уведомления' : 'Уведомлений пока нет'}
               </li>
             )}
             {items.map((item) => (
-              <li key={item.id} className="border-b border-gray-50 last:border-0">
+              <li key={item.id} className="border-b border-gray-50 dark:border-gray-700 last:border-0">
                 <button
                   type="button"
                   onClick={() => void openNotification(item)}
-                  className={`w-full text-left px-4 py-3 transition hover:bg-gray-50 ${item.read_at ? '' : 'bg-[#6F8069]/10'}`}
+                  className={`w-full text-left px-4 py-3 transition hover:bg-gray-50 dark:hover:bg-gray-700 ${item.read_at ? '' : 'bg-[#6F8069]/10 dark:bg-[#8A9A86]/20'}`}
                 >
                   <span className={`block text-sm ${item.read_at ? 'font-medium' : 'font-bold'}`}>{item.title}</span>
-                  <span className="block text-sm text-gray-600">{item.message}</span>
+                  <span className="block text-sm text-gray-600 dark:text-gray-300">{item.message}</span>
                   <span className="block text-xs text-gray-400 mt-1">{formatDate(item.created_at)}</span>
                 </button>
               </li>
