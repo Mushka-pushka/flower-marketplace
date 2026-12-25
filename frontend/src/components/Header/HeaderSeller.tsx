@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { FaStore, FaClipboardList, FaLeaf, FaChartBar, FaStar } from 'react-icons/fa'
+import NotificationBell from '../NotificationBell'
 import NavTab from './NavTab'
 import UserMenu from './UserMenu'
 
@@ -23,7 +24,10 @@ const HeaderSeller = () => {
           </nav>
         </div>
 
-        <UserMenu />
+        <div className="flex items-center gap-2 shrink-0">
+          <UserMenu />
+          <NotificationBell ordersLink="/profile?tab=seller-orders" />
+        </div>
       </div>
     </header>
   )

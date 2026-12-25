@@ -6,6 +6,7 @@ import {
 } from 'react-icons/fa'
 import { useCart } from '../../context/CartContext'
 import { useAuth } from '../../context/AuthContext'
+import NotificationBell from '../NotificationBell'
 import NavTab from './NavTab'
 import UserMenu from './UserMenu'
 
@@ -21,7 +22,7 @@ const HeaderCustomer = () => {
   const handleLogout = async () => {
     await logout()
     closeMenu()
-    navigate('/') 
+    navigate('/')
   }
 
   const authBtn =
@@ -35,34 +36,39 @@ const HeaderCustomer = () => {
           <span>FlowMarket</span>
         </Link>
 
-        {/* Десктопное меню */}
-        <nav className="hidden lg:flex gap-2 items-center">
-          <NavTab variant="dark" to="/"><FaHome /> Главная</NavTab>
-          <NavTab variant="dark" to="/catalog"><FaBook /> Каталог</NavTab>
+        <div className="flex items-center gap-2">
+          {/* Десктопное меню */}
+          <nav className="hidden lg:flex gap-2 items-center">
+            <NavTab variant="dark" to="/"><FaHome /> Главная</NavTab>
+            <NavTab variant="dark" to="/catalog"><FaBook /> Каталог</NavTab>
 
-          {user ? (
-            <>
-              <NavTab variant="dark" tab="orders" isDefault><FaBox /> Заказы</NavTab>
-              <NavTab variant="dark" tab="favorites"><FaHeart /> Избранное</NavTab>
-              <NavTab variant="dark" to="/cart" badge={totalItems}><FaShoppingCart /> Корзина</NavTab>
-              <UserMenu /> {/* <-- UserMenu сам внутри вызывает logout, там тоже нужно проверить асинхронность */}
-            </>
-          ) : (
-            <>
-              <NavTab variant="dark" to="/login">Вход</NavTab>
-              <NavTab variant="dark" to="/register">Регистрация</NavTab>
-            </>
-          )}
-        </nav>
+            {user ? (
+              <>
+                <NavTab variant="dark" tab="orders" isDefault><FaBox /> Заказы</NavTab>
+                <NavTab variant="dark" tab="favorites"><FaHeart /> Избранное</NavTab>
+                <NavTab variant="dark" to="/cart" badge={totalItems}><FaShoppingCart /> Корзина</NavTab>
+                <UserMenu />
+              </>
+            ) : (
+              <>
+                <NavTab variant="dark" to="/login">Вход</NavTab>
+                <NavTab variant="dark" to="/register">Регистрация</NavTab>
+              </>
+            )}
+          </nav>
 
-        {/* Бургер для узких экранов */}
-        <button
-          onClick={() => setIsMenuOpen((v) => !v)}
-          className="lg:hidden text-2xl text-white hover:text-white/80 transition"
-          aria-label="Меню"
-        >
-          {isMenuOpen ? <FaTimes /> : <FaBars />}
-        </button>
+          {/* Один колокольчик на все ширины экрана, чтобы не опрашивать сервер дважды */}
+          {user && <NotificationBell ordersLink="/profile?tab=orders" />}
+
+          {/* Бургер для узких экранов */}
+          <button
+            onClick={() => setIsMenuOpen((v) => !v)}
+            className="lg:hidden text-2xl text-white hover:text-white/80 transition"
+            aria-label="Меню"
+          >
+            {isMenuOpen ? <FaTimes /> : <FaBars />}
+          </button>
+        </div>
       </div>
 
       {/* Мобильное меню */}
