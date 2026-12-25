@@ -2349,14 +2349,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "product_price": {
-                    "description": "Цена в рублях",
+                    "description": "Цена в белорусских рублях",
                     "type": "number"
                 },
                 "quantity": {
                     "type": "integer"
                 },
                 "total_price": {
-                    "description": "Стоимость в рублях (quantity * price)",
+                    "description": "Стоимость в белорусских рублях (quantity * price)",
                     "type": "number"
                 },
                 "updated_at": {
