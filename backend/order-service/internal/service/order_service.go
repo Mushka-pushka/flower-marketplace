@@ -54,11 +54,18 @@ type OrderService struct {
 	catalog        stockCatalog
 	events         eventPublisher
 	commissionRate float64
+	notifications  NotificationStore
 }
 
 // NewOrderService creates an OrderService.
 func NewOrderService(orders OrderStore, catalog stockCatalog, events eventPublisher, commissionRate float64) *OrderService {
 	return &OrderService{orders: orders, catalog: catalog, events: events, commissionRate: commissionRate}
+}
+
+// WithNotifications turns on the notifications on the site.
+func (s *OrderService) WithNotifications(store NotificationStore) *OrderService {
+	s.notifications = store
+	return s
 }
 
 // CreateOrder reserves the products in the catalog and stores an order for the customer.
@@ -115,6 +122,7 @@ func (s *OrderService) CreateOrder(ctx context.Context, customerID uuid.UUID, re
 	}
 
 	s.notifyCustomer(ctx, order.CustomerID, order.ID, models.StatusPending, "order_created")
+	s.notifyShop(ctx, order.ShopID, newOrderNotification(order))
 	return order, nil
 }
 
@@ -281,6 +289,12 @@ func (s *OrderService) CancelOrder(ctx context.Context, actor Actor, orderID uui
 	// Only the request that won the status transition gets here, so stock is restored once.
 	s.releaseStock(ctx, orderID)
 	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusCancelled, "order_status_changed")
+	switch role {
+	case roleCustomer:
+		s.notifyShop(ctx, order.ShopID, cancelledByCustomerNotification(orderID))
+	case roleSeller:
+		s.notifyUser(ctx, order.CustomerID, cancelledBySellerNotification(orderID))
+	}
 	return nil
 }
 
@@ -326,6 +340,7 @@ func (s *OrderService) UpdateStatusBySeller(ctx context.Context, sellerID, order
 	}
 
 	s.notifyCustomer(ctx, order.CustomerID, orderID, next, "order_status_changed")
+	s.notifyUser(ctx, order.CustomerID, statusNotification(orderID, next))
 	return nil
 }
 
@@ -347,6 +362,7 @@ func (s *OrderService) MarkPaid(ctx context.Context, orderID uuid.UUID) error {
 	}
 
 	s.notifyCustomer(ctx, order.CustomerID, orderID, models.StatusPaid, "order_status_changed")
+	s.notifyShop(ctx, order.ShopID, paidNotification(orderID))
 	return nil
 }
 
@@ -481,6 +497,7 @@ func (s *OrderService) CancelUnpaidOrders(ctx context.Context, ttl time.Duration
 	for _, e := range expired {
 		s.releaseStock(ctx, e.ID)
 		s.notifyCustomer(ctx, e.CustomerID, e.ID, models.StatusCancelled, "order_status_changed")
+		s.notifyShop(ctx, e.ShopID, expiredNotification(e.ID))
 	}
 	return len(expired), nil
 }

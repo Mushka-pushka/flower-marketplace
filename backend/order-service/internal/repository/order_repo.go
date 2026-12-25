@@ -364,6 +364,7 @@ func scanOrder(row rowScanner) (*models.Order, error) {
 type ExpiredOrder struct {
 	ID         uuid.UUID
 	CustomerID uuid.UUID
+	ShopID     uuid.UUID
 }
 
 // CancelUnpaidOrders cancels pending orders created before createdBefore, at most limit at a time,
@@ -383,14 +384,14 @@ func (r *OrderRepository) CancelUnpaidOrders(ctx context.Context, createdBefore 
 			)
 			UPDATE orders o SET current_status = $4, updated_at = $5
 			FROM unpaid u WHERE o.id = u.id
-			RETURNING o.id, o.customer_id`,
+			RETURNING o.id, o.customer_id, o.shop_id`,
 			models.StatusPending, createdBefore, limit, models.StatusCancelled, time.Now())
 		if err != nil {
 			return fmt.Errorf("cancel unpaid orders: %w", err)
 		}
 		for rows.Next() {
 			var e ExpiredOrder
-			if err := rows.Scan(&e.ID, &e.CustomerID); err != nil {
+			if err := rows.Scan(&e.ID, &e.CustomerID, &e.ShopID); err != nil {
 				rows.Close()
 				return fmt.Errorf("scan cancelled order: %w", err)
 			}

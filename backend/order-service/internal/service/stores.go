@@ -49,8 +49,19 @@ type OLAPStore interface {
 	GetSalesByCity(ctx context.Context, days int) ([]models.SalesByCity, error)
 }
 
+// NotificationStore is the storage of the notifications shown on the site.
+type NotificationStore interface {
+	Create(ctx context.Context, n *models.Notification) error
+	CreateForShop(ctx context.Context, shopID uuid.UUID, n *models.Notification) error
+	List(ctx context.Context, userID uuid.UUID) ([]models.Notification, error)
+	CountUnread(ctx context.Context, userID uuid.UUID) (int, error)
+	MarkRead(ctx context.Context, userID, id uuid.UUID) error
+	MarkAllRead(ctx context.Context, userID uuid.UUID) error
+}
+
 var (
-	_ OrderStore     = (*repository.OrderRepository)(nil)
-	_ AnalyticsStore = (*repository.AnalyticsRepository)(nil)
-	_ OLAPStore      = (*repository.OLAPAnalyticsRepository)(nil)
+	_ OrderStore        = (*repository.OrderRepository)(nil)
+	_ AnalyticsStore    = (*repository.AnalyticsRepository)(nil)
+	_ OLAPStore         = (*repository.OLAPAnalyticsRepository)(nil)
+	_ NotificationStore = (*repository.NotificationRepository)(nil)
 )

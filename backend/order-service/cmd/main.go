@@ -76,6 +76,7 @@ func run() error {
 	orderRepo := repository.NewOrderRepository(db)
 	analyticsRepo := repository.NewAnalyticsRepository(db)
 	outboxRepo := repository.NewOutboxRepository(db)
+	notificationRepo := repository.NewNotificationRepository(db)
 
 	catalog := client.NewCatalogClient(cfg.CatalogInternalURL, cfg.InternalAPIToken)
 
@@ -83,12 +84,15 @@ func run() error {
 	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
 
-	orderService := service.NewOrderService(orderRepo, catalog, publisher, cfg.PlatformCommission)
+	orderService := service.NewOrderService(orderRepo, catalog, publisher, cfg.PlatformCommission).
+		WithNotifications(notificationRepo)
 	analyticsService := service.NewAnalyticsService(analyticsRepo, orderRepo)
 	notificationService := service.NewNotificationService()
+	inboxService := service.NewInboxService(notificationRepo)
 
 	orderHandler := handlers.NewOrderHandler(orderService)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsService)
+	notificationHandler := handlers.NewNotificationHandler(inboxService)
 	healthHandler := handlers.NewHealthHandler(db)
 
 	auth := middleware.NewAuthenticator(cfg.JWTSecret, cfg.InternalAPIToken)
@@ -110,6 +114,11 @@ func run() error {
 	mux.HandleFunc("GET /api/v1/internal/orders/{id}", auth.InternalOnly(orderHandler.InternalGetOrder))
 	mux.HandleFunc("POST /api/v1/orders/{id}/cancel", authenticated(orderHandler.CancelOrder))
 	mux.HandleFunc("PUT /api/v1/orders/{id}/status", seller(orderHandler.UpdateOrderStatus))
+
+	mux.HandleFunc("GET /api/v1/notifications", authenticated(notificationHandler.List))
+	mux.HandleFunc("GET /api/v1/notifications/unread-count", authenticated(notificationHandler.UnreadCount))
+	mux.HandleFunc("POST /api/v1/notifications/{id}/read", authenticated(notificationHandler.MarkRead))
+	mux.HandleFunc("POST /api/v1/notifications/read-all", authenticated(notificationHandler.MarkAllRead))
 
 	mux.HandleFunc("GET /api/v1/analytics/seller", seller(analyticsHandler.Summary))
 	mux.HandleFunc("GET /api/v1/analytics/popular", seller(analyticsHandler.Popular))

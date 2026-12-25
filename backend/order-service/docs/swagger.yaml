@@ -51,6 +51,40 @@ definitions:
     required:
     - address
     type: object
+  models.Notification:
+    properties:
+      created_at:
+        format: date-time
+        type: string
+      id:
+        format: uuid
+        type: string
+      message:
+        type: string
+      order_id:
+        format: uuid
+        type: string
+      read_at:
+        description: null, пока не прочитано
+        format: date-time
+        type: string
+      title:
+        type: string
+      type:
+        enum:
+        - order_created
+        - order_paid
+        - order_cancelled
+        - order_status_changed
+        type: string
+    required:
+    - created_at
+    - id
+    - message
+    - order_id
+    - title
+    - type
+    type: object
   models.Order:
     properties:
       comment:
@@ -443,6 +477,13 @@ definitions:
     - order_id
     - status
     type: object
+  models.UnreadCount:
+    properties:
+      count:
+        type: integer
+    required:
+    - count
+    type: object
   models.UpdateOrderStatusRequest:
     properties:
       comment:
@@ -709,6 +750,97 @@ paths:
       summary: Данные заказа для сервисов (внутренний)
       tags:
       - internal
+  /notifications:
+    get:
+      description: Возвращает последние уведомления текущего пользователя, новые первыми
+        (не более 50)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Notification'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Мои уведомления
+      tags:
+      - notifications
+  /notifications/{id}/read:
+    post:
+      parameters:
+      - description: ID уведомления
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Отметить уведомление прочитанным
+      tags:
+      - notifications
+  /notifications/read-all:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.MessageResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Отметить все уведомления прочитанными
+      tags:
+      - notifications
+  /notifications/unread-count:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.UnreadCount'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Количество непрочитанных уведомлений
+      tags:
+      - notifications
   /orders:
     get:
       description: Возвращает заказы текущего пользователя, новые первыми (не более
