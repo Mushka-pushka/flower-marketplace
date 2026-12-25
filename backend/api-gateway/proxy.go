@@ -81,7 +81,7 @@ func newRouter(cfg *config) *http.ServeMux {
 	mount(mux, catalog,
 		"/api/v1/catalog", "/api/v1/seller",
 		"/api/v1/admin/categories", "/api/v1/admin/reviews")
-	mount(mux, order, "/api/v1/orders", "/api/v1/analytics")
+	mount(mux, order, "/api/v1/orders", "/api/v1/analytics", "/api/v1/notifications")
 	mount(mux, payment, "/api/v1/payments")
 
 	// Public static files: forwarded unchanged, GET only.
