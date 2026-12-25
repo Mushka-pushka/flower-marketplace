@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
@@ -42,6 +43,13 @@ type Config struct {
 
 	// SereneDBURL is optional: when set, the reports built on SereneDB (ROLLUP, window functions, PIVOT) are served.
 	SereneDBURL string
+
+	// SMTPHost is optional: when empty, emails are only logged.
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUser     string
+	SMTPPassword string
+	SMTPFrom     string
 }
 
 // Load reads the configuration and fails fast on missing or invalid values.
@@ -71,6 +79,11 @@ func Load() (*Config, error) {
 		PlatformCommission: commission,
 		UnpaidOrderTTL:     time.Duration(ttlMinutes) * time.Minute,
 		SereneDBURL:        os.Getenv("SERENEDB_URL"),
+		SMTPHost:           os.Getenv("SMTP_HOST"),
+		SMTPPort:           getEnv("SMTP_PORT", "587"),
+		SMTPUser:           os.Getenv("SMTP_USER"),
+		SMTPPassword:       os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:           os.Getenv("SMTP_FROM"),
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -122,6 +135,14 @@ func (c *Config) validate() error {
 	if c.SereneDBURL != "" {
 		if u, err := url.Parse(c.SereneDBURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
 			errs = append(errs, errors.New("SERENEDB_URL must be a postgres:// URL"))
+		}
+	}
+	if c.SMTPHost != "" {
+		if port, err := strconv.Atoi(c.SMTPPort); err != nil || port < 1 || port > 65535 {
+			errs = append(errs, errors.New("SMTP_PORT must be between 1 and 65535"))
+		}
+		if _, err := mail.ParseAddress(c.SMTPFrom); err != nil {
+			errs = append(errs, errors.New("SMTP_FROM must be a valid email address when SMTP_HOST is set"))
 		}
 	}
 	return errors.Join(errs...)

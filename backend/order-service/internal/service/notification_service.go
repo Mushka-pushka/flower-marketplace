@@ -1,11 +1,19 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
+	"mime/quotedprintable"
+	"net"
+	"net/mail"
+	"net/smtp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,19 +21,125 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/repository"
 )
 
-// NotificationService delivers email notifications. Delivery is emulated: the email is logged
-// with a masked recipient and without the body.
-type NotificationService struct{}
+const smtpTimeout = 10 * time.Second
+
+// SMTPSettings describes the mail server. An empty Host turns real delivery off.
+type SMTPSettings struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	From     string
+}
+
+// NotificationService delivers email notifications. Without a mail server the delivery
+// is emulated: the email is logged with a masked recipient and without the body.
+type NotificationService struct {
+	smtp SMTPSettings
+}
 
 // NewNotificationService creates a NotificationService.
 func NewNotificationService() *NotificationService {
 	return &NotificationService{}
 }
 
-// Send "sends" the email.
+// WithSMTP turns on real delivery through the mail server.
+func (s *NotificationService) WithSMTP(settings SMTPSettings) *NotificationService {
+	s.smtp = settings
+	return s
+}
+
+// Send delivers the email.
 func (s *NotificationService) Send(ctx context.Context, n *models.EmailNotification) error {
-	slog.InfoContext(ctx, "email sent (emulated)", "to", maskEmail(n.To), "type", n.Type, "subject", n.Subject)
+	if s.smtp.Host == "" {
+		slog.InfoContext(ctx, "email sent (emulated)", "to", maskEmail(n.To), "type", n.Type, "subject", n.Subject)
+		return nil
+	}
+	if err := s.sendSMTP(ctx, n); err != nil {
+		return fmt.Errorf("send email: %w", err)
+	}
+	slog.InfoContext(ctx, "email sent", "to", maskEmail(n.To), "type", n.Type, "subject", n.Subject)
 	return nil
+}
+
+// sendSMTP talks to the mail server. The whole exchange is limited by smtpTimeout,
+// so a server that stopped answering does not block the worker.
+func (s *NotificationService) sendSMTP(ctx context.Context, n *models.EmailNotification) error {
+	from, err := mail.ParseAddress(s.smtp.From)
+	if err != nil {
+		return fmt.Errorf("parse sender: %w", err)
+	}
+	to, err := mail.ParseAddress(n.To)
+	if err != nil {
+		return fmt.Errorf("parse recipient: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
+	defer cancel()
+
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(s.smtp.Host, s.smtp.Port))
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	defer conn.Close()
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		return fmt.Errorf("set deadline: %w", err)
+	}
+
+	client, err := smtp.NewClient(conn, s.smtp.Host)
+	if err != nil {
+		return fmt.Errorf("greeting: %w", err)
+	}
+	defer client.Close()
+
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{ServerName: s.smtp.Host, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("start TLS: %w", err)
+		}
+	}
+	if s.smtp.User != "" {
+		if err := client.Auth(smtp.PlainAuth("", s.smtp.User, s.smtp.Password, s.smtp.Host)); err != nil {
+			return fmt.Errorf("authenticate: %w", err)
+		}
+	}
+	if err := client.Mail(from.Address); err != nil {
+		return fmt.Errorf("set sender: %w", err)
+	}
+	if err := client.Rcpt(to.Address); err != nil {
+		return fmt.Errorf("set recipient: %w", err)
+	}
+	w, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("start message: %w", err)
+	}
+	if _, err := w.Write(buildEmail(from, to, n)); err != nil {
+		return fmt.Errorf("write message: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("finish message: %w", err)
+	}
+	// The server has already accepted the email: an error on goodbye must not send it twice.
+	_ = client.Quit()
+	return nil
+}
+
+// buildEmail makes a plain text message; the encodings keep Russian text readable.
+func buildEmail(from, to *mail.Address, n *models.EmailNotification) []byte {
+	var msg bytes.Buffer
+	fmt.Fprintf(&msg, "From: %s\r\n", from)
+	fmt.Fprintf(&msg, "To: %s\r\n", to)
+	fmt.Fprintf(&msg, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", n.Subject))
+	fmt.Fprintf(&msg, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
+	msg.WriteString("MIME-Version: 1.0\r\n")
+	msg.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+	msg.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+
+	body := quotedprintable.NewWriter(&msg)
+	_, _ = body.Write([]byte(n.Body)) // writing to a bytes.Buffer cannot fail
+	_ = body.Close()
+	return msg.Bytes()
 }
 
 func maskEmail(email string) string {

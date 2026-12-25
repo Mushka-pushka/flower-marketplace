@@ -39,6 +39,12 @@ func NewOutboxRepository(db *pgxpool.Pool) *OutboxRepository {
 	return &OutboxRepository{db: db}
 }
 
+// Publish saves the event in the outbox; the relay sends it to the queue later,
+// so it is not lost while RabbitMQ is unavailable.
+func (r *OutboxRepository) Publish(ctx context.Context, queue string, event any) error {
+	return AddOutboxEvent(ctx, r.db, queue, event)
+}
+
 // Dispatch publishes up to limit pending events in order and marks them as sent. Rows are locked
 // with SKIP LOCKED, so several replicas never send the same batch. It stops at the first
 // failure and returns the number of events sent before it.

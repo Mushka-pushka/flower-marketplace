@@ -124,6 +124,16 @@ services:
       - flower_network
     restart: unless-stopped
 
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: flower_mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - flower_network
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   valkey_data:

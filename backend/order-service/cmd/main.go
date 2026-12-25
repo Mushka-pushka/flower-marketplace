@@ -84,10 +84,16 @@ func run() error {
 	publisher := messaging.NewPublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
 
-	orderService := service.NewOrderService(orderRepo, catalog, publisher, cfg.PlatformCommission).
+	orderService := service.NewOrderService(orderRepo, catalog, outboxRepo, cfg.PlatformCommission).
 		WithNotifications(notificationRepo)
 	analyticsService := service.NewAnalyticsService(analyticsRepo, orderRepo)
-	notificationService := service.NewNotificationService()
+	notificationService := service.NewNotificationService().WithSMTP(service.SMTPSettings{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		User:     cfg.SMTPUser,
+		Password: cfg.SMTPPassword,
+		From:     cfg.SMTPFrom,
+	})
 	inboxService := service.NewInboxService(notificationRepo)
 
 	orderHandler := handlers.NewOrderHandler(orderService)
@@ -164,7 +170,8 @@ func run() error {
 
 	// Запускаем воркеры (они переподключаются сами)
 	startWorker("payment worker", worker.NewPaymentWorker(orderService, cfg.RabbitMQURL).Run)
-	startWorker("notification worker", worker.NewNotificationWorker(notificationService, cfg.RabbitMQURL).Run)
+	startWorker("notification worker", worker.NewNotificationWorker(notificationService, cfg.RabbitMQURL).
+		WithDeadLetters(publisher).Run)
 	startWorker("unpaid order sweeper", func(ctx context.Context) error {
 		return worker.RunUnpaidOrderSweeper(ctx, orderService, cfg.UnpaidOrderTTL, time.Minute)
 	})

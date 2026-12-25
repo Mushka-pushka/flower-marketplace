@@ -17,6 +17,7 @@ const (
 	QueueOrderCancelled   = "order.cancelled"
 	QueuePaymentCompleted = "order.payment_completed"
 	QueueEmail            = "notification.email"
+	QueueEmailDLQ         = "notification.email.dlq"
 )
 
 // Event names stored in OrderEvent.Event.
@@ -28,7 +29,7 @@ const (
 // DeclareQueues declares the durable queues used by the order service.
 func DeclareQueues(ch *amqp.Channel) error {
 	for _, name := range []string{
-		QueueOrderCreated, QueueOrderCancelled, QueuePaymentCompleted, QueueEmail,
+		QueueOrderCreated, QueueOrderCancelled, QueuePaymentCompleted, QueueEmail, QueueEmailDLQ,
 	} {
 		if _, err := ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
 			return fmt.Errorf("declare queue %s: %w", name, err)
