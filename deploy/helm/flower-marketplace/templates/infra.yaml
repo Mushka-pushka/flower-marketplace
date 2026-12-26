@@ -1,0 +1,58 @@
+{{- range $name, $i := .Values.infra }}{{ if $i.enabled }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: flower-{{ $name }}
+  labels: {{- include "fm.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: flower-{{ $name }}
+spec:
+  serviceName: flower-{{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: flower-{{ $name }} }
+  template:
+    metadata:
+      labels: {{- include "fm.labels" $ | nindent 8 }}
+        app.kubernetes.io/name: flower-{{ $name }}
+        flower/tier: infra
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $name }}
+          image: {{ $i.image }}
+          {{- with $i.args }}
+          {{- if eq (index . 0) "sh" }}
+          command: {{ toJson . }}
+          {{- else }}
+          args: {{ toJson . }}
+          {{- end }}
+          {{- end }}
+          ports: [{ name: main, containerPort: {{ $i.port }} }]
+          env:
+            {{- range $k, $v := $i.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- include "fm.secretEnv" (dict "root" $ "list" $i.secretEnv "map" $i.secretEnvMap) | nindent 12 }}
+          readinessProbe:
+            tcpSocket: { port: main }
+            periodSeconds: 10
+          resources: {{- toYaml ($i.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "memory" "1Gi"))) | nindent 12 }}
+          volumeMounts: [{ name: data, mountPath: {{ $i.mountPath }} }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ $.Values.infraStorageClass }}
+        resources: { requests: { storage: {{ $i.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flower-{{ $name }}
+  labels: {{- include "fm.labels" $ | nindent 4 }}
+spec:
+  {{- include "fm.ipfamily" $ | nindent 2 }}
+  selector: { app.kubernetes.io/name: flower-{{ $name }} }
+  ports: [{ name: main, port: {{ $i.port }}, targetPort: main }]
+{{- end }}{{ end }}
