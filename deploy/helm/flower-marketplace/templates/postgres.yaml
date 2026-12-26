@@ -1,0 +1,20 @@
+{{- with .Values.postgres.cnpg }}{{ if .enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: flower-pg
+spec:
+  instances: {{ .instances }}
+  imageName: {{ .imageName }}
+  storage:
+    size: {{ .storage }}
+    storageClass: {{ .storageClass }}
+  bootstrap:
+    initdb:
+      database: {{ $.Values.env.DB_NAME }}
+      owner: {{ $.Values.env.DB_USER }}
+      secret: { name: {{ .ownerSecret }} }
+  postgresql:
+    parameters:
+      listen_addresses: "*"
+{{- end }}{{ end }}

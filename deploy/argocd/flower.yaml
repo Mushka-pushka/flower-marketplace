@@ -1,0 +1,31 @@
+# Положить в veter2005/argocd как flower/flower.yaml (ветка k0s)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: flower
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mushka-pushka/flower-marketplace.git
+    targetRevision: master
+    path: deploy/helm/flower-marketplace
+    helm:
+      releaseName: flower
+      valuesObject:
+        global:
+          imageTag: latest   # заменить на sha-<commit> или тег релиза
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flower
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/template/metadata/annotations/vso.secrets.hashicorp.com~1restartedAt]

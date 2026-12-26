@@ -18,6 +18,12 @@ jobs:
       - run: |
           docker run --rm -v "$PWD/backend/${{ matrix.service }}:/src" -w /src golang:1.26-alpine \
             sh -c 'go vet ./... && go test ./...'
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/flower-marketplace && helm template flower deploy/helm/flower-marketplace > /dev/null
   build:
     needs: test
     runs-on: ubuntu-latest
