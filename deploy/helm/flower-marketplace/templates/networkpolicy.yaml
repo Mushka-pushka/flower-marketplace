@@ -1,0 +1,63 @@
+{{- if .Values.networkPolicy.enabled }}
+# Внутри namespace разрешён трафик между подами приложения; снаружи — только
+# от Cilium Gateway (ingress identity) к api-gateway и frontend.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: flower-default
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints: [{}]
+  egress:
+    - toEndpoints: [{}]
+    - toEndpoints:
+        - matchLabels: { k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns }
+      toPorts:
+        - ports: [{ port: "53", protocol: ANY }]
+          rules: { dns: [{ matchPattern: "*" }] }
+    {{- if .Values.apps.order.env.SMTP_HOST }}
+    - toFQDNs: [{ matchName: {{ .Values.apps.order.env.SMTP_HOST | quote }} }]
+      toPorts: [{ ports: [{ port: {{ .Values.apps.order.env.SMTP_PORT | quote }}, protocol: TCP }] }]
+    {{- end }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: flower-edge
+spec:
+  endpointSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [flower-gateway, flower-frontend] }
+  ingress:
+    - fromEntities: [ingress]
+---
+# Ollama скачивает модели из интернета
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: flower-ollama-egress
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: flower-ollama }
+  egress:
+    - toEntities: [world]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+{{- end }}
+{{- if and .Values.networkPolicy.enabled .Values.postgres.cnpg.enabled }}
+---
+# Поды CNPG общаются с API-сервером, а оператор — с подами (статус, 8000)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: flower-pg
+spec:
+  endpointSelector:
+    matchLabels: { cnpg.io/cluster: flower-pg }
+  ingress:
+    - fromEndpoints:
+        - matchLabels: { k8s:io.kubernetes.pod.namespace: {{ .Values.networkPolicy.cnpgNamespace }} }
+      toPorts: [{ ports: [{ port: "8000", protocol: TCP }, { port: "5432", protocol: TCP }] }]
+  egress:
+    - toEntities: [kube-apiserver]
+{{- end }}

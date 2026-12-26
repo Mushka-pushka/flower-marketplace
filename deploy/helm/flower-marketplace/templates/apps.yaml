@@ -1,0 +1,70 @@
+{{- range $name, $a := .Values.apps }}
+{{- $common := ne $a.common false }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flower-{{ $name }}
+  labels: {{- include "fm.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: flower-{{ $name }}
+spec:
+  replicas: {{ $a.replicas | default 1 }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app.kubernetes.io/name: flower-{{ $name }} }
+  template:
+    metadata:
+      labels: {{- include "fm.labels" $ | nindent 8 }}
+        app.kubernetes.io/name: flower-{{ $name }}
+        flower/tier: app
+      {{- if $common }}
+      annotations:
+        checksum/config: {{ toJson (dict "env" $.Values.env "app" $a.env) | sha256sum | trunc 16 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "fm.podSecurity" $ | nindent 6 }}
+      containers:
+        - name: app
+          image: {{ include "fm.image" (dict "root" $ "image" $a.image "tag" $a.tag) }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          {{- include "fm.containerSecurity" $ | nindent 10 }}
+          ports: [{ name: http, containerPort: {{ $a.port }} }]
+          env:
+            - { name: PORT, value: {{ $a.port | quote }} }
+            {{- if $common }}
+            {{- range $k, $v := $.Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- include "fm.secretEnv" (dict "root" $ "list" $a.secretEnv) | nindent 12 }}
+            {{- end }}
+            {{- range $k, $v := $a.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: {{ $a.probe }}, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources: {{- toYaml ($a.resources | default $.Values.defaultResources) | nindent 12 }}
+          {{- if eq $name "embedder" }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          {{- else if eq $name "frontend" }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          {{- end }}
+      {{- if has $name (list "embedder" "frontend") }}
+      volumes: [{ name: tmp, emptyDir: {} }]
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flower-{{ $name }}
+  labels: {{- include "fm.labels" $ | nindent 4 }}
+spec:
+  {{- include "fm.ipfamily" $ | nindent 2 }}
+  selector: { app.kubernetes.io/name: flower-{{ $name }} }
+  ports: [{ name: http, port: {{ $a.port }}, targetPort: http }]
+{{- end }}
