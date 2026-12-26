@@ -1,0 +1,60 @@
+name: images
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api-gateway, auth-service, catalog-service, order-service, payment-service]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD/backend/${{ matrix.service }}:/src" -w /src golang:1.26-alpine \
+            sh -c 'go vet ./... && go test ./...'
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: api-gateway,     context: backend,          file: backend/Dockerfile, arg: SERVICE=api-gateway }
+          - { name: auth-service,    context: backend,          file: backend/Dockerfile, arg: SERVICE=auth-service }
+          - { name: catalog-service, context: backend,          file: backend/Dockerfile, arg: SERVICE=catalog-service }
+          - { name: order-service,   context: backend,          file: backend/Dockerfile, arg: SERVICE=order-service }
+          - { name: payment-service, context: backend,          file: backend/Dockerfile, arg: SERVICE=payment-service }
+          - { name: embedder,        context: backend/embedder, file: backend/embedder/Dockerfile, arg: '' }
+          - { name: migrations,      context: migrations,       file: migrations/Dockerfile, arg: '' }
+          - { name: frontend,        context: frontend,         file: frontend/Dockerfile, arg: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/flower-${{ matrix.name }}
+          tags: |
+            type=sha,format=short
+            type=ref,event=tag
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.arg }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

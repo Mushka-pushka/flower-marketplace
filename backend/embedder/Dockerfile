@@ -7,4 +7,4 @@ ENV EMBED_MODEL=intfloat/multilingual-e5-small
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBED_MODEL}')"
 COPY app.py .
 EXPOSE 8090
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8090"]
+CMD ["uvicorn", "app:app", "--host", "::", "--port", "8090"]
