@@ -9,12 +9,19 @@ import (
 	"strings"
 )
 
-// ParseTrusted parses a comma separated list of CIDRs and single addresses.
+// ParseTrusted parses a comma separated list of CIDRs and single addresses. The keyword
+// "cloudflare" adds the Cloudflare edge ranges, for deployments behind the Cloudflare proxy.
 func ParseTrusted(list string) ([]netip.Prefix, error) {
 	var prefixes []netip.Prefix
 	for _, item := range strings.Split(list, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
+			continue
+		}
+		if strings.EqualFold(item, CloudflareKeyword) {
+			for _, r := range cloudflareRanges {
+				prefixes = append(prefixes, netip.MustParsePrefix(r))
+			}
 			continue
 		}
 		if p, err := netip.ParsePrefix(item); err == nil {
