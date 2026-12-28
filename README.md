@@ -124,7 +124,7 @@ npm run dev
 - `SEARCH_VECTOR_MAX_DISTANCE` — порог косинусного расстояния для товаров (`0.19`)
 - `ASSISTANT_MAX_DISTANCE` — строгий порог расстояния для ассистента (`0.17`); фрагменты со словами из вопроса принимаются до фиксированного предела 0.25 (`lexicalMaxDistance` в `store.go`)
 - `ASSISTANT_LLM_SECRET` — имя секрета SereneDB для `ai_generate` (`llm`)
-- `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For`
+- `TRUSTED_GATEWAY`, `TRUSTED_PROXIES` — доверенные адреса для `X-Forwarded-For` (CIDR или адреса через запятую; слово `cloudflare` добавляет диапазоны Cloudflare, если сайт стоит за его прокси)
 - `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_USE_SSL`, `STORAGE_DRIVER` — хранилище файлов
 - gateway: `GATEWAY_PORT`, `UPSTREAM_AUTH_URL`, `UPSTREAM_CATALOG_URL`, `UPSTREAM_ORDER_URL`, `UPSTREAM_PAYMENT_URL`, `CORS_ALLOWED_ORIGINS` (`http://localhost:5173,http://localhost:3000`)
 
