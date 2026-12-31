@@ -18,6 +18,13 @@ jobs:
       - run: |
           docker run --rm -v "$PWD/backend/${{ matrix.service }}:/src" -w /src golang:1.26-alpine \
             sh -c 'go vet ./... && go test ./...'
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD/frontend:/src" -w /src node:24-alpine \
+            sh -c 'npm ci --no-fund && npx tsc -b --noEmit && npx oxlint && npm audit --omit=dev --audit-level=high'
   helm:
     runs-on: ubuntu-latest
     steps:
@@ -25,7 +32,7 @@ jobs:
       - uses: azure/setup-helm@v4
       - run: helm lint deploy/helm/flower-marketplace && helm template flower deploy/helm/flower-marketplace > /dev/null
   build:
-    needs: test
+    needs: [test, frontend]
     runs-on: ubuntu-latest
     strategy:
       matrix:
