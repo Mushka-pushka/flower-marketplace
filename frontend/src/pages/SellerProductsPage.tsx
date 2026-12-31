@@ -161,7 +161,8 @@ const SellerProductsPage = () => {
           tags,
           is_active: form.is_active,
           is_featured: form.is_featured,
-          ...(form.old_price ? { old_price: Number(form.old_price) } : {}),
+          // пустое поле при правке убирает старую цену, иначе бэкенд её сохранил бы
+          ...(form.old_price ? { old_price: Number(form.old_price) } : editingProduct.old_price ? { clear_old_price: true } : {}),
         })
         
         // Если есть новые фото — заменяем

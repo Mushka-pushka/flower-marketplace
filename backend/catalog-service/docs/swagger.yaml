@@ -630,6 +630,11 @@ definitions:
       category_id:
         format: uuid
         type: string
+      clear_old_price:
+        description: |-
+          ClearOldPrice removes the old (crossed-out) price. old_price cannot do it: an absent field and null
+          both decode to nil and mean "keep". Must not be combined with old_price.
+        type: boolean
       description:
         maxLength: 5000
         type: string

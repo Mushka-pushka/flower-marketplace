@@ -68,17 +68,20 @@ type CreateProductRequest struct {
 // UpdateProductRequest is the payload for partially updating a product (PATCH semantics).
 // Fields that are absent from the request are left unchanged.
 type UpdateProductRequest struct {
-	Name        *string    `json:"name,omitempty" maxLength:"150"`
-	Description *string    `json:"description,omitempty" maxLength:"5000"`
-	Price       *float64   `json:"price,omitempty" minimum:"0.01"`
-	OldPrice    *float64   `json:"old_price,omitempty"`
-	Stock       *int       `json:"stock,omitempty" minimum:"0"`
-	Unit        *string    `json:"unit,omitempty" maxLength:"20"`
-	Packaging   *string    `json:"packaging,omitempty" maxLength:"100"`
-	Tags        []string   `json:"tags,omitempty"`
-	IsActive    *bool      `json:"is_active,omitempty"`
-	IsFeatured  *bool      `json:"is_featured,omitempty"`
-	CategoryID  *uuid.UUID `json:"category_id,omitempty" format:"uuid"`
+	Name        *string  `json:"name,omitempty" maxLength:"150"`
+	Description *string  `json:"description,omitempty" maxLength:"5000"`
+	Price       *float64 `json:"price,omitempty" minimum:"0.01"`
+	OldPrice    *float64 `json:"old_price,omitempty"`
+	// ClearOldPrice removes the old (crossed-out) price. old_price cannot do it: an absent field and null
+	// both decode to nil and mean "keep". Must not be combined with old_price.
+	ClearOldPrice bool       `json:"clear_old_price,omitempty"`
+	Stock         *int       `json:"stock,omitempty" minimum:"0"`
+	Unit          *string    `json:"unit,omitempty" maxLength:"20"`
+	Packaging     *string    `json:"packaging,omitempty" maxLength:"100"`
+	Tags          []string   `json:"tags,omitempty"`
+	IsActive      *bool      `json:"is_active,omitempty"`
+	IsFeatured    *bool      `json:"is_featured,omitempty"`
+	CategoryID    *uuid.UUID `json:"category_id,omitempty" format:"uuid"`
 }
 
 // SearchRequest holds the filters of a product search. Values are read from the query string.

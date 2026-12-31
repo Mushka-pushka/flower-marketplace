@@ -249,6 +249,28 @@ func TestUpdateProduct_EmptyRequestKeepsEverything(t *testing.T) {
 	}
 }
 
+func TestUpdateProduct_ClearOldPrice(t *testing.T) {
+	e := newProductEnv()
+	e.products.product.OldPrice = f64Ptr(30)
+	if _, err := e.svc.UpdateProduct(context.Background(), e.seller, e.products.product.ID, &models.UpdateProductRequest{ClearOldPrice: true}); err != nil {
+		t.Fatal(err)
+	}
+	if p := e.products.updated[0]; p.OldPrice != nil {
+		t.Fatalf("old price must be cleared, got %v", *p.OldPrice)
+	}
+}
+
+func TestUpdateProduct_KeepsOldPriceWhenAbsent(t *testing.T) {
+	e := newProductEnv()
+	e.products.product.OldPrice = f64Ptr(30)
+	if _, err := e.svc.UpdateProduct(context.Background(), e.seller, e.products.product.ID, &models.UpdateProductRequest{Price: f64Ptr(20)}); err != nil {
+		t.Fatal(err)
+	}
+	if p := e.products.updated[0]; p.OldPrice == nil || *p.OldPrice != 30 {
+		t.Fatalf("old price must be kept, got %v", p.OldPrice)
+	}
+}
+
 func TestUpdateProduct_Rejections(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
@@ -259,6 +281,7 @@ func TestUpdateProduct_Rejections(t *testing.T) {
 		{"description too long", models.UpdateProductRequest{Description: strPtr(strings.Repeat("я", maxDescriptionLength+1))}},
 		{"price not positive", models.UpdateProductRequest{Price: f64Ptr(0)}},
 		{"old price not positive", models.UpdateProductRequest{OldPrice: f64Ptr(-1)}},
+		{"old price set and cleared", models.UpdateProductRequest{OldPrice: f64Ptr(30), ClearOldPrice: true}},
 		{"negative stock", models.UpdateProductRequest{Stock: intPtr(-1)}},
 		{"empty unit", models.UpdateProductRequest{Unit: strPtr("")}},
 		{"packaging too long", models.UpdateProductRequest{Packaging: strPtr(strings.Repeat("я", maxPackagingLength+1))}},

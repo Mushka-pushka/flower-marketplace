@@ -226,6 +226,8 @@ export type UpdateProductPayload = Partial<{
   category_id: string
   price: number
   old_price: number
+  // снимает старую цену; old_price при этом не передаётся
+  clear_old_price: boolean
   stock: number
   unit: string
   packaging: string

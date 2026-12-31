@@ -157,7 +157,12 @@ func (s *ProductService) UpdateProduct(ctx context.Context, sellerID, productID 
 		}
 		product.Price = *req.Price
 	}
-	if req.OldPrice != nil {
+	switch {
+	case req.ClearOldPrice && req.OldPrice != nil:
+		return nil, invalidInput("old_price and clear_old_price are mutually exclusive")
+	case req.ClearOldPrice:
+		product.OldPrice = nil
+	case req.OldPrice != nil:
 		if *req.OldPrice <= 0 {
 			return nil, invalidInput("old_price must be greater than zero")
 		}
