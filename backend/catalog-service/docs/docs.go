@@ -3030,6 +3030,10 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "clear_old_price": {
+                    "description": "ClearOldPrice removes the old (crossed-out) price. old_price cannot do it: an absent field and null\nboth decode to nil and mean \"keep\". Must not be combined with old_price.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 5000
