@@ -36,6 +36,7 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/searchindex"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/storage"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/tracing"
 )
 
 const (
@@ -68,7 +69,21 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	shutdownTracing, err := tracing.Setup(ctx, "catalog-service")
+	if err != nil {
+		return fmt.Errorf("set up tracing: %w", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(flushCtx)
+	}()
+
+	dbCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL())
+	if err != nil {
+		return fmt.Errorf("parse database url: %w", err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, tracing.Pgx(dbCfg))
 	if err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
@@ -165,7 +180,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           middleware.Recover(middleware.Logging(mux)),
+		Handler:           tracing.Handler(middleware.Recover(middleware.Logging(mux)), "catalog-service"),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second, // photo uploads can be large
 		WriteTimeout:      60 * time.Second,
@@ -206,6 +221,7 @@ func newSearchCache(ctx context.Context, cfg *config.Config) *service.SearchCach
 		ReadTimeout:  500 * time.Millisecond,
 		WriteTimeout: 500 * time.Millisecond,
 	})
+	tracing.Redis(client)
 
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()

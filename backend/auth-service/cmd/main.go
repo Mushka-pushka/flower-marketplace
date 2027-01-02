@@ -39,6 +39,7 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/repository"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/service"
 	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/storage"
+	"github.com/Mushka-pushka/flower-marketplace/backend/auth-service/internal/tracing"
 )
 
 const (
@@ -74,7 +75,21 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	shutdownTracing, err := tracing.Setup(ctx, "auth-service")
+	if err != nil {
+		return fmt.Errorf("set up tracing: %w", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(flushCtx)
+	}()
+
+	dbCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL())
+	if err != nil {
+		return fmt.Errorf("parse database url: %w", err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, tracing.Pgx(dbCfg))
 	if err != nil {
 		return err
 	}
@@ -94,7 +109,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      newRouter(db, cfg, ips),
+		Handler:      tracing.Handler(newRouter(db, cfg, ips), "auth-service"),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -141,6 +156,7 @@ func newRouter(db *pgxpool.Pool, cfg *config.Config, ips *clientip.Resolver) htt
 
 	// Подключаем Valkey для Rate Limit
 	valkey := redis.NewClient(&redis.Options{Addr: net.JoinHostPort(cfg.ValkeyHost, cfg.ValkeyPort)})
+	tracing.Redis(valkey)
 	loginLimiter := ratelimit.NewLoginLimiter(valkey, 15*time.Minute, 5, 20)
 
 	authService := service.NewAuthService(userRepo, tokenRepo, cfg)

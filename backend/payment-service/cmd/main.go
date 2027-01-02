@@ -37,6 +37,7 @@ import (
 	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/worker"
 
 	_ "github.com/Mushka-pushka/flower-marketplace/backend/payment-service/docs"
+	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/tracing"
 )
 
 const maintenanceInterval = 30 * time.Second
@@ -65,7 +66,21 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL())
+	shutdownTracing, err := tracing.Setup(ctx, "payment-service")
+	if err != nil {
+		return fmt.Errorf("set up tracing: %w", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(flushCtx)
+	}()
+
+	dbCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL())
+	if err != nil {
+		return fmt.Errorf("parse database url: %w", err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, tracing.Pgx(dbCfg))
 	if err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
@@ -103,7 +118,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           middleware.Recover(middleware.Logging(mux)),
+		Handler:           tracing.Handler(middleware.Recover(middleware.Logging(mux)), "payment-service"),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/tracing"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -94,6 +95,13 @@ func (p *Publisher) Close() {
 
 // Publish sends the event to the queue as a persistent message and waits for the broker's confirmation.
 func (p *Publisher) Publish(ctx context.Context, queue string, event any) error {
+	ctx, span, headers := tracing.StartPublish(ctx, queue)
+	err := p.publish(ctx, queue, event, headers)
+	tracing.End(span, err)
+	return err
+}
+
+func (p *Publisher) publish(ctx context.Context, queue string, event any, headers amqp.Table) error {
 	body, err := json.Marshal(event)
 	if err != nil {
 		return fmt.Errorf("encode event: %w", err)
@@ -112,6 +120,7 @@ func (p *Publisher) Publish(ctx context.Context, queue string, event any) error 
 	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, false, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
+		Headers:      headers,
 		Timestamp:    time.Now(),
 		Body:         body,
 	})

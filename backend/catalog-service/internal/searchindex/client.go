@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/tracing"
 )
 
 const (
@@ -34,7 +35,7 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	cfg.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	pool, err := pgxpool.NewWithConfig(ctx, tracing.Pgx(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("open search database: %w", err)
 	}

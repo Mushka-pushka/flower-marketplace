@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/models"
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/tracing"
 )
 
 // OrderStatuses are the columns of the status report. The list is fixed so that
@@ -45,7 +46,7 @@ func NewSereneDBPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("parse serenedb url: %w", err)
 	}
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	return pgxpool.NewWithConfig(ctx, cfg)
+	return pgxpool.NewWithConfig(ctx, tracing.Pgx(cfg))
 }
 
 // GetSalesTrend returns daily orders and revenue of a shop for the last days days, including
