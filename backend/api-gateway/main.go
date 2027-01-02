@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"gateway/internal/tracing"
 	"log/slog"
 	"net/http"
 	"os"
@@ -27,7 +29,7 @@ func run() error {
 		return err
 	}
 
-	handler := recoverPanic(logRequests(cors(cfg.allowedOrigins, limitBody(newRouter(cfg)))))
+	handler := tracing.Handler(recoverPanic(logRequests(cors(cfg.allowedOrigins, limitBody(newRouter(cfg))))), "api-gateway")
 	srv := &http.Server{
 		Addr:              ":" + cfg.port,
 		Handler:           handler,
@@ -40,6 +42,16 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTracing, err := tracing.Setup(ctx, "api-gateway")
+	if err != nil {
+		return fmt.Errorf("set up tracing: %w", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(flushCtx)
+	}()
 
 	serverErr := make(chan error, 1)
 	go func() {

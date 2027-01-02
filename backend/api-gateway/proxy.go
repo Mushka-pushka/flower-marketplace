@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gateway/internal/clientip"
+	"gateway/internal/tracing"
 )
 
 // clientSuppliedHeaders are set only by trusted services; a client must never be able to send them.
@@ -27,7 +28,7 @@ var upstreamTransport = &http.Transport{
 // that every service verifies itself.
 func newProxy(target *url.URL, ips *clientip.Resolver) http.Handler {
 	return &httputil.ReverseProxy{
-		Transport: upstreamTransport,
+		Transport: tracing.Transport(upstreamTransport),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()

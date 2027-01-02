@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Mushka-pushka/flower-marketplace/backend/catalog-service/internal/tracing"
 	"math"
 	"net/http"
 	"strconv"
@@ -25,7 +26,7 @@ type Embedder struct {
 
 // NewEmbedder creates an Embedder for the service at baseURL.
 func NewEmbedder(baseURL string) *Embedder {
-	return &Embedder{url: strings.TrimRight(baseURL, "/"), client: &http.Client{Timeout: 30 * time.Second}}
+	return &Embedder{url: strings.TrimRight(baseURL, "/"), client: &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)}}
 }
 
 // Embed returns one vector per text. kind is "passage" for stored documents and "query" for user queries.

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/tracing"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -80,7 +81,9 @@ func consumeOnce(ctx context.Context, url, queue string, prefetch int, handle fu
 			if !ok {
 				return true, errors.New("delivery channel closed")
 			}
-			handle(ctx, msg)
+			msgCtx, span := tracing.StartConsume(ctx, queue, msg)
+			handle(msgCtx, msg)
+			span.End()
 		}
 	}
 }

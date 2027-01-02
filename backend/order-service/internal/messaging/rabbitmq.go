@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/order-service/internal/tracing"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -111,6 +112,13 @@ func (p *Publisher) Publish(ctx context.Context, queue string, event any) error 
 
 // PublishRaw sends a ready JSON body as a persistent message and waits for the broker's confirmation.
 func (p *Publisher) PublishRaw(ctx context.Context, queue string, body []byte) error {
+	ctx, span, headers := tracing.StartPublish(ctx, queue)
+	err := p.publish(ctx, queue, body, headers)
+	tracing.End(span, err)
+	return err
+}
+
+func (p *Publisher) publish(ctx context.Context, queue string, body []byte, headers amqp.Table) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -124,6 +132,7 @@ func (p *Publisher) PublishRaw(ctx context.Context, queue string, body []byte) e
 	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, false, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
+		Headers:      headers,
 		Timestamp:    time.Now(),
 		Body:         body,
 	})

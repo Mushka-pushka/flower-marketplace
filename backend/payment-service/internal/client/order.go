@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mushka-pushka/flower-marketplace/backend/payment-service/internal/tracing"
 	"github.com/google/uuid"
 )
 
@@ -41,7 +42,7 @@ func NewOrderClient(baseURL, internalToken string) *OrderClient {
 	return &OrderClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		token:   internalToken,
-		http:    &http.Client{Timeout: 10 * time.Second},
+		http:    &http.Client{Timeout: 10 * time.Second, Transport: tracing.Transport(nil)},
 	}
 }
 
